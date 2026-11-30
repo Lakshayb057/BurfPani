@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Phaser from 'phaser';
-import { Maximize2, Minimize2, Pause, Zap } from 'lucide-react';
+import { Maximize2, Minimize2, Pause } from 'lucide-react';
 import { SettingsModal } from '../components/SettingsModal';
 import { VictoryCrackersOverlay } from '../components/VictoryCrackersOverlay';
 import { VirtualJoystick } from '../components/VirtualJoystick';
@@ -125,11 +125,6 @@ export function GameplayArenaPage() {
   const me = snapshot.players.find((p) => p.userId === user.id);
   const mins = Math.floor(snapshot.remainingSec / 60);
   const secs = String(snapshot.remainingSec % 60).padStart(2, '0');
-  const activeBoostTeam = snapshot.speedBoost?.activeTeam ?? null;
-  const boostSecLeft =
-    activeBoostTeam && snapshot.speedBoost?.endsAt
-      ? Math.max(1, Math.ceil((snapshot.speedBoost.endsAt - snapshot.serverTime) / 1000))
-      : null;
   const sortedHits = [...snapshot.players].sort(
     (a, b) => b.freezes + b.rescues - (a.freezes + a.rescues) || a.username.localeCompare(b.username),
   );
@@ -209,20 +204,6 @@ export function GameplayArenaPage() {
             </div>
           </div>
         </div>
-
-        {activeBoostTeam && (
-          <div
-            className={`inline-flex items-center gap-1 rounded-full border px-3 py-0.5 text-[10px] font-black uppercase tracking-wider shadow-lg backdrop-blur-md sm:text-xs ${
-              activeBoostTeam === 'barf'
-                ? 'border-rose-300/60 bg-rose-500/35 text-rose-100'
-                : 'border-cyan-300/60 bg-cyan-500/35 text-cyan-100'
-            }`}
-          >
-            <Zap className="h-3 w-3 text-amber-300" />
-            {activeBoostTeam === 'barf' ? 'BURF' : 'PANI'} 1.2x SPEED
-            {boostSecLeft !== null ? ` • ${boostSecLeft}s` : ''}
-          </div>
-        )}
       </div>
 
       {/* Top-Right Controls */}

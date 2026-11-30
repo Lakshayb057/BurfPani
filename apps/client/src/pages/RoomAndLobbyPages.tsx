@@ -406,14 +406,6 @@ export function RoomLobbyScreen() {
   const [copiedLink, setCopiedLink] = useState(false);
   const [mapModalOpen, setMapModalOpen] = useState(false);
   const [starting, setStarting] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (!room?.autoStartAt) return;
-    setNowMs(Date.now());
-    const id = window.setInterval(() => setNowMs(Date.now()), 250);
-    return () => window.clearInterval(id);
-  }, [room?.autoStartAt]);
 
   if (!room || !user) return null;
 
@@ -423,14 +415,6 @@ export function RoomLobbyScreen() {
   const hasEnoughPlayers = room.players.length >= room.settings.minPlayers;
   const allReady = waitingPlayers.length === 0;
   const canStart = isHost && hasEnoughPlayers && allReady && room.status === 'waiting';
-  const autoStartMaxSec = room.visibility === 'public' ? 10 : 30;
-  const autoStartSecLeft =
-    room.autoStartAt &&
-    hasEnoughPlayers &&
-    allReady &&
-    (room.status === 'waiting' || room.status === 'finished')
-      ? Math.max(0, Math.ceil((room.autoStartAt - nowMs) / 1000))
-      : null;
 
   const copyCode = async () => {
     await navigator.clipboard.writeText(room.roomCode).catch(() => {});
@@ -654,32 +638,6 @@ export function RoomLobbyScreen() {
             </div>
 
             <div className="mt-6 space-y-3">
-              {/* Auto-start / Readiness status */}
-              {hasEnoughPlayers && !allReady ? (
-                <div className="glass-subcard rounded-2xl border-amber-300/35 bg-amber-500/15 px-3.5 py-2.5 text-center text-xs font-bold text-amber-200">
-                  Waiting for {waitingPlayers.length} player(s) to click Ready — match cannot start while anyone is Waiting
-                </div>
-              ) : hasEnoughPlayers ? (
-                <div className="glass-subcard overflow-hidden rounded-2xl border-emerald-300/45 bg-emerald-500/15 px-3.5 py-2.5 text-center">
-                  <div className="text-xs font-black text-emerald-200">
-                    {room.visibility === 'public'
-                      ? 'Perpetual Public Arena! Auto-starting in '
-                      : 'All players Ready! Auto-starting in '}
-                    <span className="font-mono text-sm text-white">
-                      {autoStartSecLeft ?? autoStartMaxSec}s
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-950/50">
-                    <div
-                      className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-300 transition-[width] duration-200"
-                      style={{
-                        width: `${Math.min(100, Math.max(0, ((autoStartSecLeft ?? autoStartMaxSec) / autoStartMaxSec) * 100))}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              ) : null}
-
               {!isHost && me && (
                 <button
                   onClick={() => toggleReady(!me.isReady)}

@@ -210,12 +210,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
         });
       });
 
-      sock.on('player:disconnected', (evt) => {
-        pushFeed(`⚠ ${evt.username} disconnected (${evt.gracePeriodSec}s grace)`, 'info');
+      sock.on('player:disconnected', () => {
+        // Disconnect status is tracked silently in room/match state
       });
 
-      sock.on('player:reconnected', (evt) => {
-        pushFeed(`✅ ${evt.username} reconnected!`, 'info');
+      sock.on('player:reconnected', () => {
+        // Reconnect status is tracked silently in room/match state
       });
 
       sock.on('game:results', (res) => {

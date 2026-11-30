@@ -443,8 +443,6 @@ export function GuestEntryScreen() {
             <MascotPreview mascot="pani" color="blue" state="running" size={82} facing="left" />
           </div>
 
-          <h2 className="text-2xl font-black text-white">Quick Guest Entry</h2>
-
           <form onSubmit={(e) => void submit(e)} className="mt-5 space-y-4">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-100">

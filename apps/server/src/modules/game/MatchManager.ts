@@ -72,61 +72,14 @@ export class MatchManager {
   }
 
   /**
-   * Starts a 30s automatic lobby countdown once minimum players are present and
-   * every non-host player is Ready (or 10s for public guest rooms); cancels if not ready.
+   * Auto-start is disabled: only the room host may start or restart a match
+   * once all players in the lobby are Ready.
    */
   syncRoomAutoStart(
     roomCode: string,
-    autoStartDelayMs?: number,
+    _autoStartDelayMs?: number,
   ): void {
-    const room = this.roomManager.getInternalRoom(roomCode);
-    if (!room) {
-      this.clearAutoStart(roomCode);
-      return;
-    }
-
-    if (room.visibility === 'public' && room.status === 'finished' && this.publicRestartTimers.has(roomCode)) {
-      return;
-    }
-
-    if (!this.roomManager.canAutoStart(room)) {
-      if (this.autoStartTimers.has(roomCode) || room.autoStartAt !== null) {
-        this.clearAutoStart(roomCode, true);
-      }
-      return;
-    }
-
-    if (this.autoStartTimers.has(roomCode) && room.autoStartAt !== null) {
-      return;
-    }
-
-    const effectiveDelayMs =
-      autoStartDelayMs ??
-      (room.visibility === 'public' ? 10_000 : GAME_CONFIG_DEFAULTS.AUTO_START_COUNTDOWN_SEC * 1000);
-
-    this.roomManager.setAutoStartAt(roomCode, Date.now() + effectiveDelayMs);
-    this.broadcaster.onRoomUpdated(roomCode);
-
-    const timer = setTimeout(() => {
-      this.autoStartTimers.delete(roomCode);
-      const current = this.roomManager.getInternalRoom(roomCode);
-      if (!current || !this.roomManager.canAutoStart(current)) {
-        if (current) {
-          this.roomManager.setAutoStartAt(roomCode, null);
-          this.broadcaster.onRoomUpdated(roomCode);
-        }
-        return;
-      }
-      try {
-        this.startMatch(roomCode, current.hostId);
-      } catch (err) {
-        console.warn('[MatchManager] Auto-start aborted:', err);
-        this.roomManager.setAutoStartAt(roomCode, null);
-        this.broadcaster.onRoomUpdated(roomCode);
-      }
-    }, effectiveDelayMs);
-
-    this.autoStartTimers.set(roomCode, timer);
+    this.clearAutoStart(roomCode, false);
   }
 
   /**
@@ -419,38 +372,8 @@ export class MatchManager {
 
     this.activeMatches.delete(roomCode);
 
-    const room = this.roomManager.getInternalRoom(roomCode);
-    if (room && room.visibility === 'public') {
-      // Perpetual public room: auto-restart next round after 10 seconds
-      const existingPublicTimer = this.publicRestartTimers.get(roomCode);
-      if (existingPublicTimer) clearTimeout(existingPublicTimer);
-
-      const restartDelayMs = 10_000;
-      this.roomManager.setAutoStartAt(roomCode, Date.now() + restartDelayMs);
-      this.broadcaster.onRoomUpdated(roomCode);
-
-      const timer = setTimeout(() => {
-        this.publicRestartTimers.delete(roomCode);
-        const reset = this.roomManager.resetRoomToWaiting(roomCode);
-        const current = this.roomManager.getInternalRoom(roomCode);
-        if (!reset || !current) return;
-
-        if (this.roomManager.canAutoStart(current)) {
-          try {
-            this.startMatch(roomCode, current.hostId);
-            return;
-          } catch (err) {
-            console.warn('[MatchManager] Public auto-restart failed:', err);
-          }
-        }
-        this.broadcaster.onRoomUpdated(roomCode);
-      }, restartDelayMs);
-
-      this.publicRestartTimers.set(roomCode, timer);
-      return;
-    }
-
-    // Reset private room back to waiting after short post-match window so players can play again
+    // Reset room back to waiting after short post-match window so players return to lobby
+    // and only the host can restart once everyone is Ready.
     setTimeout(() => {
       const reset = this.roomManager.resetRoomToWaiting(roomCode);
       if (reset) {

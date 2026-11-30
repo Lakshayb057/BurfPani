@@ -186,10 +186,10 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     expect(earlyStart.ok).toBe(false);
     expect(earlyStart.code).toBe('PLAYERS_NOT_READY');
 
-    // Mark all non-host players ready -> 30s auto-start arms automatically
-    const armedPromise = new Promise<RoomInfo>((resolve) => {
+    // Mark all non-host players ready (no auto-start; host controls start)
+    const allReadyPromise = new Promise<RoomInfo>((resolve) => {
       const onUpd = (r: RoomInfo) => {
-        if (r.autoStartAt) {
+        if (r.players.every((p) => p.isHost || p.isReady)) {
           sockets[0].off('room:update', onUpd);
           resolve(r);
         }
@@ -199,13 +199,13 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     for (let i = 1; i < 10; i++) {
       sockets[i].emit('room:ready', { isReady: true });
     }
-    const armedRoom = await armedPromise;
-    expect(armedRoom.autoStartAt).toBeGreaterThan(Date.now() + 20_000);
+    const readyRoom = await allReadyPromise;
+    expect(readyRoom.autoStartAt).toBeNull();
 
-    // Unreadying cancels auto-start timer cleanly
-    const disarmedPromise = new Promise<RoomInfo>((resolve) => {
+    // Unreadying blocks host from starting
+    const unreadyPromise = new Promise<RoomInfo>((resolve) => {
       const onUpd = (r: RoomInfo) => {
-        if (r.autoStartAt === null) {
+        if (r.players.some((p) => !p.isHost && !p.isReady)) {
           sockets[0].off('room:update', onUpd);
           resolve(r);
         }
@@ -213,13 +213,18 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
       sockets[0].on('room:update', onUpd);
     });
     sockets[1].emit('room:ready', { isReady: false });
-    const disarmedRoom = await disarmedPromise;
-    expect(disarmedRoom.autoStartAt).toBeNull();
+    await unreadyPromise;
 
-    // Ready again -> host starts match instantly without waiting 30s
-    const reArmedPromise = new Promise<RoomInfo>((resolve) => {
+    const blockedStart = await new Promise<{ ok: boolean; code?: string }>((resolve) => {
+      sockets[0].emit('room:start', (ack) => resolve(ack));
+    });
+    expect(blockedStart.ok).toBe(false);
+    expect(blockedStart.code).toBe('PLAYERS_NOT_READY');
+
+    // Ready again -> host starts match
+    const reReadyPromise = new Promise<RoomInfo>((resolve) => {
       const onUpd = (r: RoomInfo) => {
-        if (r.autoStartAt) {
+        if (r.players.every((p) => p.isHost || p.isReady)) {
           sockets[0].off('room:update', onUpd);
           resolve(r);
         }
@@ -227,7 +232,7 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
       sockets[0].on('room:update', onUpd);
     });
     sockets[1].emit('room:ready', { isReady: true });
-    await reArmedPromise;
+    await reReadyPromise;
 
     const startSnapPromise = new Promise<GameStateSnapshot>((resolve) => {
       sockets[0].once('game:start', (snap) => resolve(snap));
@@ -287,9 +292,9 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     s17.disconnect();
 
     // Start 16-player match after all non-host players mark Ready
-    const armed16 = new Promise<RoomInfo>((resolve) => {
+    const ready16 = new Promise<RoomInfo>((resolve) => {
       const onUpd = (r: RoomInfo) => {
-        if (r.autoStartAt) {
+        if (r.players.every((p) => p.isHost || p.isReady)) {
           sockets[0].off('room:update', onUpd);
           resolve(r);
         }
@@ -299,7 +304,7 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     for (let i = 1; i < 16; i++) {
       sockets[i].emit('room:ready', { isReady: true });
     }
-    await armed16;
+    await ready16;
 
     const startSnapPromise = new Promise<GameStateSnapshot>((resolve) => {
       sockets[0].once('game:start', (snap) => resolve(snap));
@@ -326,7 +331,7 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     for (const s of sockets) s.disconnect();
   }, 20000);
 
-  it('keeps public guest rooms perpetual with mid-match drop-in and 10s auto-restart after BARF wins', async () => {
+  it('keeps public guest rooms open with mid-match drop-in and host-only restart after BARF wins', async () => {
     const g1 = await request(serverApp.app).post('/api/auth/guest').send({ username: 'GuestOne' }).expect(201);
     const g2 = await request(serverApp.app).post('/api/auth/guest').send({ username: 'GuestTwo' }).expect(201);
     const g3 = await request(serverApp.app).post('/api/auth/guest').send({ username: 'DropInGuest' }).expect(201);
@@ -341,10 +346,10 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     expect(pub1.room?.visibility).toBe('public');
     const pubRoomCode = pub1.room!.roomCode;
 
-    // 2nd guest joins -> arms 10s public auto-start automatically
-    const armed10s = new Promise<RoomInfo>((resolve) => {
+    // 2nd guest joins -> no auto-start countdown
+    const joined2 = new Promise<RoomInfo>((resolve) => {
       const onUpd = (r: RoomInfo) => {
-        if (r.roomCode === pubRoomCode && r.autoStartAt) {
+        if (r.roomCode === pubRoomCode && r.players.length === 2) {
           s1.off('room:update', onUpd);
           resolve(r);
         }
@@ -357,8 +362,8 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     expect(pub2.ok).toBe(true);
     expect(pub2.room?.roomCode).toBe(pubRoomCode);
 
-    const armedRoom = await armed10s;
-    expect(armedRoom.autoStartAt).toBeLessThanOrEqual(Date.now() + 11_000);
+    const joinedRoom = await joined2;
+    expect(joinedRoom.autoStartAt).toBeNull();
 
     // Start the public match now
     const startSnapPromise = new Promise<GameStateSnapshot>((resolve) => {
@@ -390,9 +395,9 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     const gameEndPromise = new Promise<{ winningTeam: string; reason: string }>((resolve) => {
       s1.once('game:end', (res) => resolve(res));
     });
-    const restartArmedPromise = new Promise<RoomInfo>((resolve) => {
+    const resetLobbyPromise = new Promise<RoomInfo>((resolve) => {
       const onUpd = (r: RoomInfo) => {
-        if (r.roomCode === pubRoomCode && r.status === 'finished' && r.autoStartAt) {
+        if (r.roomCode === pubRoomCode && r.status === 'waiting') {
           s1.off('room:update', onUpd);
           resolve(r);
         }
@@ -409,9 +414,11 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     expect(ended.winningTeam).toBe('barf');
     expect(ended.reason).toBe('all_runners_frozen');
 
-    const postMatchRoom = await restartArmedPromise;
-    expect(postMatchRoom.autoStartAt).toBeGreaterThan(Date.now());
-    expect(postMatchRoom.autoStartAt).toBeLessThanOrEqual(Date.now() + 11_000);
+    const postMatchRoom = await resetLobbyPromise;
+    expect(postMatchRoom.autoStartAt).toBeNull();
+    expect(postMatchRoom.status).toBe('waiting');
+    // Non-host players reset to Waiting until they click Ready; only host can restart
+    expect(postMatchRoom.players.filter((p) => !p.isHost).every((p) => !p.isReady)).toBe(true);
 
     // Emptying the public room keeps it alive forever as an open public lobby
     await new Promise<void>((resolve) => s1.emit('room:leave', () => resolve()));

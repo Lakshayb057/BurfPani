@@ -361,7 +361,7 @@ export class RoomManager {
         this.userRoomMap.delete(player.userId);
         continue;
       }
-      const nextReady = room.visibility === 'public' || player.isHost;
+      const nextReady = player.isHost;
       player.isReady = nextReady;
       player.state = nextReady ? 'ready' : 'waiting';
     }
