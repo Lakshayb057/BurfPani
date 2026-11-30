@@ -16,6 +16,8 @@ services:
         value: "*"
       - key: JWT_SECRET
         generateValue: true
+      - key: COOKIE_SECURE
+        value: "auto"
       - key: MONGO_URI
         sync: false
       - key: MATCH_DURATION_SEC
