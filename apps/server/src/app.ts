@@ -75,6 +75,9 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
       origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN.split(','),
       credentials: true,
     },
+    pingInterval: 15000,
+    pingTimeout: 20000,
+    perMessageDeflate: false,
   });
 
   const authService = new AuthService(storage);

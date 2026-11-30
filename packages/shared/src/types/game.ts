@@ -92,6 +92,7 @@ export interface RoomInfo {
   status: RoomStatus;
   settings: RoomSettings;
   players: LobbyPlayer[];
+  autoStartAt?: number | null;
   createdAt: string;
 }
 

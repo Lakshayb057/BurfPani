@@ -18,6 +18,7 @@ import {
   Sparkles,
   LogOut,
   Clock,
+  Shuffle,
 } from 'lucide-react';
 import { ArcadeBackdrop, PageBackHeader } from '../components/ArcadeDecor';
 import { GroundThumbnail, MapSelectionModal } from '../components/MapSelectionModal';
@@ -225,13 +226,16 @@ export function CreatePrivateRoomScreen() {
               <button
                 type="button"
                 onClick={() => setMapId('random')}
-                className={`rounded-2xl border px-3 py-2.5 text-left text-xs font-bold backdrop-blur-md transition ${
+                className={`flex flex-col rounded-2xl border p-2.5 text-left text-xs font-bold backdrop-blur-md transition ${
                   mapId === 'random'
                     ? 'border-cyan-300 bg-cyan-400/25 text-white shadow-[0_0_18px_rgba(34,211,238,0.18)]'
                     : 'glass-subcard text-slate-100 hover:border-white/40'
                 }`}
               >
-                <div>🎲 Random Ground</div>
+                <div className="glass-subcard mb-2 flex h-16 w-full items-center justify-center rounded-lg border-dashed border-cyan-300/45">
+                  <Shuffle className="h-6 w-6 text-cyan-300" />
+                </div>
+                <div>Random Ground</div>
                 <div className="mt-0.5 text-[10px] font-normal text-slate-200/75">Any of 5 arenas</div>
               </button>
               {MAP_LIST.map((m) => (
@@ -239,12 +243,13 @@ export function CreatePrivateRoomScreen() {
                   key={m.id}
                   type="button"
                   onClick={() => setMapId(m.id)}
-                  className={`rounded-2xl border px-3 py-2.5 text-left text-xs font-bold backdrop-blur-md transition ${
+                  className={`flex flex-col rounded-2xl border p-2.5 text-left text-xs font-bold backdrop-blur-md transition ${
                     mapId === m.id
                       ? 'border-cyan-300 bg-cyan-400/25 text-white shadow-[0_0_18px_rgba(34,211,238,0.18)]'
                       : 'glass-subcard text-slate-100 hover:border-white/40'
                   }`}
                 >
+                  <GroundThumbnail map={m} className="mb-2 h-16 w-full" />
                   <div className="truncate">{m.name}</div>
                   <div className="mt-0.5 text-[10px] font-normal text-slate-200/75">
                     {m.theme.ambientLabel}
@@ -385,12 +390,27 @@ export function RoomLobbyScreen() {
   const [copied, setCopied] = useState(false);
   const [mapModalOpen, setMapModalOpen] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!room?.autoStartAt) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [room?.autoStartAt]);
 
   if (!room || !user) return null;
 
   const isHost = room.hostId === user.id;
   const me = room.players.find((p) => p.userId === user.id);
-  const canStart = isHost && room.players.length >= room.settings.minPlayers && room.status === 'waiting';
+  const waitingPlayers = room.players.filter((p) => !p.isHost && (!p.isReady || p.state !== 'ready'));
+  const hasEnoughPlayers = room.players.length >= room.settings.minPlayers;
+  const allReady = waitingPlayers.length === 0;
+  const canStart = isHost && hasEnoughPlayers && allReady && room.status === 'waiting';
+  const autoStartSecLeft =
+    room.autoStartAt && hasEnoughPlayers && allReady && room.status === 'waiting'
+      ? Math.max(0, Math.ceil((room.autoStartAt - nowMs) / 1000))
+      : null;
 
   const copyCode = async () => {
     await navigator.clipboard.writeText(room.roomCode).catch(() => {});
@@ -519,47 +539,74 @@ export function RoomLobbyScreen() {
                       onClick={() => setMapModalOpen(true)}
                       className="text-xs font-bold text-cyan-300 hover:underline"
                     >
-                      Choose Ground
+                      Expand Previews
                     </button>
                   )}
                 </div>
                 <div className="mt-1.5 font-black text-white">
                   {room.settings.mapId === 'random'
-                    ? '🎲 Random Ground'
+                    ? 'Random Ground (Any of 5 Arenas)'
                     : MAPS[room.settings.mapId].name}
                 </div>
-                {room.settings.mapId !== 'random' && (
+
+                {room.settings.mapId === 'random' ? (
+                  <div className="mt-2.5 grid grid-cols-5 gap-1.5">
+                    {MAP_LIST.map((m) => (
+                      <div key={m.id} title={m.name}>
+                        <GroundThumbnail map={m} className="h-10 w-full" />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
                   <div className="mt-2.5">
-                    <GroundThumbnail map={MAPS[room.settings.mapId]} />
+                    <GroundThumbnail map={MAPS[room.settings.mapId]} className="h-28 w-full" />
                   </div>
                 )}
-                {isHost && (
-                  <div className="mt-3 flex flex-wrap gap-1.5">
+
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  {isHost && (
                     <button
                       onClick={() => void updateRoomSettings(undefined, { mapId: 'random' })}
-                      className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                      className={`flex items-center gap-2 rounded-xl border p-2 text-left text-[11px] font-bold backdrop-blur-md transition ${
                         room.settings.mapId === 'random'
-                          ? 'bg-cyan-400 text-slate-950'
-                          : 'bg-white/10 text-slate-100 hover:bg-white/20'
+                          ? 'border-cyan-300 bg-cyan-400/25 text-white'
+                          : 'glass-subcard text-slate-200 hover:border-white/40'
                       }`}
                     >
-                      Random
+                      <Shuffle className="h-4 w-4 shrink-0 text-cyan-300" />
+                      <span className="truncate">Random</span>
                     </button>
-                    {MAP_LIST.map((m) => (
+                  )}
+                  {MAP_LIST.map((m) => {
+                    const active = room.settings.mapId === m.id;
+                    return isHost ? (
                       <button
                         key={m.id}
                         onClick={() => void updateRoomSettings(undefined, { mapId: m.id })}
-                        className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
-                          room.settings.mapId === m.id
-                            ? 'bg-cyan-400 text-slate-950'
-                            : 'bg-white/10 text-slate-100 hover:bg-white/20'
+                        className={`flex flex-col rounded-xl border p-1.5 text-left transition ${
+                          active
+                            ? 'border-cyan-300 bg-cyan-400/25 text-white'
+                            : 'glass-subcard text-slate-200 hover:border-white/40'
                         }`}
                       >
-                        {m.name}
+                        <GroundThumbnail map={m} className="mb-1 h-11 w-full" />
+                        <span className="truncate text-[10px] font-bold">{m.name}</span>
                       </button>
-                    ))}
-                  </div>
-                )}
+                    ) : (
+                      <div
+                        key={m.id}
+                        className={`flex flex-col rounded-xl border p-1.5 text-left ${
+                          active
+                            ? 'border-cyan-300 bg-cyan-400/20 text-white'
+                            : 'glass-subcard opacity-75'
+                        }`}
+                      >
+                        <GroundThumbnail map={m} className="mb-1 h-11 w-full" />
+                        <span className="truncate text-[10px] font-bold">{m.name}</span>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="glass-subcard rounded-2xl p-4 text-sm">
@@ -594,12 +641,40 @@ export function RoomLobbyScreen() {
             </div>
 
             <div className="mt-6 space-y-3">
+              {/* Auto-start / Readiness status */}
+              {!hasEnoughPlayers ? (
+                <div className="glass-subcard rounded-2xl px-3.5 py-2.5 text-center text-xs font-bold text-slate-200">
+                  Need {room.settings.minPlayers - room.players.length} more player(s) to join before start
+                </div>
+              ) : !allReady ? (
+                <div className="glass-subcard rounded-2xl border-amber-300/35 bg-amber-500/15 px-3.5 py-2.5 text-center text-xs font-bold text-amber-200">
+                  Waiting for {waitingPlayers.length} player(s) to click Ready — match cannot start while anyone is Waiting
+                </div>
+              ) : (
+                <div className="glass-subcard overflow-hidden rounded-2xl border-emerald-300/45 bg-emerald-500/15 px-3.5 py-2.5 text-center">
+                  <div className="text-xs font-black text-emerald-200">
+                    All players Ready! Auto-starting in{' '}
+                    <span className="font-mono text-sm text-white">
+                      {autoStartSecLeft ?? 30}s
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-950/50">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-300 transition-[width] duration-200"
+                      style={{
+                        width: `${Math.min(100, Math.max(0, ((autoStartSecLeft ?? 30) / 30) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
+
               {!isHost && me && (
                 <button
                   onClick={() => toggleReady(!me.isReady)}
                   className={`w-full rounded-2xl py-3.5 text-sm font-black transition ${
                     me.isReady
-                      ? 'border border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
+                      ? 'border border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
                       : 'bg-gradient-to-r from-cyan-400 to-sky-500 text-slate-950 shadow-lg'
                   }`}
                 >
@@ -614,11 +689,13 @@ export function RoomLobbyScreen() {
                   className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-400 via-cyan-400 to-sky-400 py-4 text-sm font-black text-slate-950 shadow-xl shadow-cyan-500/25 transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <Play className="h-4 w-4 fill-slate-950" />
-                  {room.players.length < room.settings.minPlayers
+                  {!hasEnoughPlayers
                     ? `Need ${room.settings.minPlayers - room.players.length} More Player(s)`
-                    : starting
-                      ? 'Launching Arena...'
-                      : 'Start Match'}
+                    : !allReady
+                      ? `Waiting for ${waitingPlayers.length} Player(s) Ready`
+                      : starting
+                        ? 'Launching Arena...'
+                        : 'Start Match Instantly'}
                 </button>
               )}
             </div>

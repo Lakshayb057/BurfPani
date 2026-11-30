@@ -18,7 +18,7 @@ const envSchema = z.object({
   MIN_PLAYERS_PER_ROOM: z.coerce.number().int().min(2).max(16).default(4),
   CHASER_RATIO: z.coerce.number().min(0.1).max(0.5).default(0.3),
   RECONNECT_GRACE_SEC: z.coerce.number().int().positive().default(20),
-  MOVE_SPEED: z.coerce.number().positive().default(200),
+  MOVE_SPEED: z.coerce.number().positive().default(235),
   TICK_RATE: z.coerce.number().int().min(10).max(60).default(30),
   SNAPSHOT_RATE: z.coerce.number().int().min(10).max(30).default(20),
 });

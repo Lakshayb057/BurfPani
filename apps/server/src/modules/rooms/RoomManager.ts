@@ -23,6 +23,7 @@ export interface InternalRoom {
   status: RoomStatus;
   settings: RoomSettings;
   players: Map<string, LobbyPlayer>;
+  autoStartAt: number | null;
   createdAt: Date;
 }
 
@@ -104,6 +105,7 @@ export class RoomManager {
       status: 'waiting',
       settings,
       players: new Map([[hostUser.id, hostPlayer]]),
+      autoStartAt: null,
       createdAt: new Date(),
     };
 
@@ -203,8 +205,9 @@ export class RoomManager {
     if (!player) {
       throw new RoomError('NOT_IN_ROOM', 'Player is not in room');
     }
-    player.isReady = isReady;
-    player.state = isReady ? 'ready' : 'waiting';
+    const nextReady = player.isHost ? true : isReady;
+    player.isReady = nextReady;
+    player.state = nextReady ? 'ready' : 'waiting';
     return this.toRoomInfo(room);
   }
 
@@ -307,6 +310,7 @@ export class RoomManager {
     const room = this.roomsByCode.get(roomCode);
     if (!room) return null;
     room.status = 'waiting';
+    room.autoStartAt = null;
     for (const player of room.players.values()) {
       if (!player.connected) {
         room.players.delete(player.userId);
@@ -333,6 +337,29 @@ export class RoomManager {
     return this.toRoomInfo(room);
   }
 
+  setAutoStartAt(roomCode: string, autoStartAt: number | null): void {
+    const room = this.roomsByCode.get(roomCode);
+    if (room) room.autoStartAt = autoStartAt;
+  }
+
+  /** Returns true iff every non-host player in the room is marked Ready (not Waiting). */
+  areAllPlayersReady(room: InternalRoom): boolean {
+    for (const player of room.players.values()) {
+      if (player.isHost) continue;
+      if (!player.isReady || player.state !== 'ready') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  canAutoStart(room: InternalRoom): boolean {
+    if (room.status !== 'waiting') return false;
+    const connectedCount = Array.from(room.players.values()).filter((p) => p.connected).length;
+    if (connectedCount < room.settings.minPlayers) return false;
+    return this.areAllPlayersReady(room);
+  }
+
   validateMatchStart(roomCode: string, requesterId: string): InternalRoom {
     const room = this.roomsByCode.get(roomCode);
     if (!room) throw new RoomError('ROOM_NOT_FOUND', 'Room does not exist');
@@ -347,6 +374,12 @@ export class RoomManager {
       throw new RoomError(
         'NOT_ENOUGH_PLAYERS',
         `At least ${room.settings.minPlayers} players are required to start`,
+      );
+    }
+    if (!this.areAllPlayersReady(room)) {
+      throw new RoomError(
+        'PLAYERS_NOT_READY',
+        'Cannot start while any player is Waiting — all players must be Ready',
       );
     }
     if (room.players.size > room.settings.maxPlayers) {
@@ -372,6 +405,7 @@ export class RoomManager {
       status: room.status,
       settings: { ...room.settings },
       players: Array.from(room.players.values()).sort((a, b) => a.joinedAt - b.joinedAt),
+      autoStartAt: room.autoStartAt,
       createdAt: room.createdAt.toISOString(),
     };
   }

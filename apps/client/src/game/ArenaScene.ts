@@ -31,6 +31,9 @@ interface PlayerVisual {
   statusText: Phaser.GameObjects.Text;
   targetX: number;
   targetY: number;
+  vx: number;
+  vy: number;
+  lastSnapshotAt: number;
   lastTextureKey: string;
 }
 
@@ -47,6 +50,7 @@ export class ArenaScene extends Phaser.Scene {
   private bridge!: ArenaBridge;
   private map!: MapDefinition;
   private visuals = new Map<string, PlayerVisual>();
+  private snapshotPlayers = new Map<string, PlayerSnapshot>();
   private latestSnapshot: GameStateSnapshot | null = null;
 
   private keys?: {
@@ -67,6 +71,8 @@ export class ArenaScene extends Phaser.Scene {
   private localPredY = 0;
   private localInitialized = false;
   private lastInputSendAt = 0;
+  private lastSentDx = 0;
+  private lastSentDy = 0;
   private lastSentZero = true;
   private animClock = 0;
   private sceneReady = false;
@@ -92,6 +98,10 @@ export class ArenaScene extends Phaser.Scene {
 
     this.cameras.main.setBounds(0, 0, this.map.dimensions.width, this.map.dimensions.height);
     this.cameras.main.setBackgroundColor(this.map.theme.borderColor);
+    this.updateResponsiveZoom(this.scale.width);
+    this.scale.on('resize', (gameSize: Phaser.Structs.Size) => {
+      if (this.sceneReady) this.updateResponsiveZoom(gameSize.width);
+    });
 
     if (this.input.keyboard) {
       this.keys = {
@@ -113,6 +123,11 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
+  private updateResponsiveZoom(viewWidth: number): void {
+    const zoom = viewWidth < 520 ? 0.78 : viewWidth < 860 ? 0.9 : 1;
+    this.cameras.main.setZoom(zoom);
+  }
+
   applySnapshot(snapshot: GameStateSnapshot): void {
     this.latestSnapshot = snapshot;
     if (!this.sceneReady || !this.sys || !this.scene?.isActive()) return;
@@ -120,13 +135,13 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   private syncPlayersFromSnapshot(snapshot: GameStateSnapshot): void {
-
-    const seen = new Set<string>();
+    const now = performance.now();
+    this.snapshotPlayers.clear();
     for (const player of snapshot.players) {
-      seen.add(player.userId);
+      this.snapshotPlayers.set(player.userId, player);
       let visual = this.visuals.get(player.userId);
       if (!visual) {
-        visual = this.createPlayerVisual(player);
+        visual = this.createPlayerVisual(player, now);
         this.visuals.set(player.userId, visual);
       }
 
@@ -135,13 +150,16 @@ export class ArenaScene extends Phaser.Scene {
       } else {
         visual.targetX = player.x;
         visual.targetY = player.y;
+        visual.vx = player.vx;
+        visual.vy = player.vy;
+        visual.lastSnapshotAt = now;
       }
 
       this.updatePlayerVisualAppearance(player, visual);
     }
 
     for (const [id, visual] of this.visuals.entries()) {
-      if (!seen.has(id)) {
+      if (!this.snapshotPlayers.has(id)) {
         visual.container.destroy();
         this.visuals.delete(id);
       }
@@ -177,31 +195,18 @@ export class ArenaScene extends Phaser.Scene {
   }
 
   update(_time: number, deltaMs: number): void {
-    const dtSec = Math.min(0.05, deltaMs / 1000);
+    const dtSec = Math.min(0.05, Math.max(0.001, deltaMs / 1000));
     this.animClock += dtSec;
+    const now = performance.now();
 
-    const localSnapshot = this.latestSnapshot?.players.find(
-      (p) => p.userId === this.bridge.localUserId,
-    );
+    const localSnapshot = this.snapshotPlayers.get(this.bridge.localUserId);
+    let inputVec = { dx: 0, dy: 0 };
 
     if (localSnapshot && (localSnapshot.state === 'chaser' || localSnapshot.state === 'running')) {
-      const inputVec = this.readCombinedInput();
-      const now = performance.now();
+      inputVec = this.readCombinedInput();
+      const moving = inputVec.dx !== 0 || inputVec.dy !== 0;
 
-      if (inputVec.dx !== 0 || inputVec.dy !== 0) {
-        this.inputSeq += 1;
-        const seq = this.inputSeq;
-        this.bridge.onSendInput({
-          seq,
-          dx: inputVec.dx,
-          dy: inputVec.dy,
-          dtMs: Math.min(200, deltaMs),
-          clientTime: Date.now(),
-        });
-        this.lastInputSendAt = now;
-        this.lastSentZero = false;
-
-        this.pendingInputs.push({ seq, dx: inputVec.dx, dy: inputVec.dy, dtSec });
+      if (moving) {
         const moved = stepPlayerMovement(
           this.localPredX,
           this.localPredY,
@@ -213,7 +218,30 @@ export class ArenaScene extends Phaser.Scene {
         );
         this.localPredX = moved.x;
         this.localPredY = moved.y;
-      } else if (!this.lastSentZero || now - this.lastInputSendAt > 250) {
+
+        const dirChanged =
+          this.lastSentZero ||
+          Math.hypot(inputVec.dx - this.lastSentDx, inputVec.dy - this.lastSentDy) > 0.04;
+        if (dirChanged || now - this.lastInputSendAt >= 50) {
+          this.inputSeq += 1;
+          const seq = this.inputSeq;
+          this.bridge.onSendInput({
+            seq,
+            dx: inputVec.dx,
+            dy: inputVec.dy,
+            dtMs: Math.min(200, deltaMs),
+            clientTime: Date.now(),
+          });
+          this.pendingInputs.push({ seq, dx: inputVec.dx, dy: inputVec.dy, dtSec });
+          if (this.pendingInputs.length > 60) {
+            this.pendingInputs.splice(0, this.pendingInputs.length - 60);
+          }
+          this.lastInputSendAt = now;
+          this.lastSentDx = inputVec.dx;
+          this.lastSentDy = inputVec.dy;
+          this.lastSentZero = false;
+        }
+      } else if (!this.lastSentZero) {
         this.inputSeq += 1;
         this.bridge.onSendInput({
           seq: this.inputSeq,
@@ -223,29 +251,37 @@ export class ArenaScene extends Phaser.Scene {
           clientTime: Date.now(),
         });
         this.lastInputSendAt = now;
+        this.lastSentDx = 0;
+        this.lastSentDy = 0;
         this.lastSentZero = true;
       }
     }
 
-    // Update all sprite positions smoothly
+    const localAlpha = 1 - Math.exp(-26 * dtSec);
+    const remoteAlpha = 1 - Math.exp(-15 * dtSec);
+
+    // Frame-rate-independent smooth sprite movement & remote velocity extrapolation
     for (const [userId, visual] of this.visuals.entries()) {
-      const snapPlayer = this.latestSnapshot?.players.find((p) => p.userId === userId);
+      const snapPlayer = this.snapshotPlayers.get(userId);
       if (userId === this.bridge.localUserId && this.localInitialized) {
-        visual.container.x = Phaser.Math.Linear(visual.container.x, this.localPredX, 0.55);
-        visual.container.y = Phaser.Math.Linear(visual.container.y, this.localPredY, 0.55);
+        visual.container.x += (this.localPredX - visual.container.x) * localAlpha;
+        visual.container.y += (this.localPredY - visual.container.y) * localAlpha;
       } else {
-        visual.container.x = Phaser.Math.Linear(visual.container.x, visual.targetX, 0.28);
-        visual.container.y = Phaser.Math.Linear(visual.container.y, visual.targetY, 0.28);
+        const leadSec = Math.min(0.075, Math.max(0, (now - visual.lastSnapshotAt) / 1000));
+        const goalX = visual.targetX + visual.vx * leadSec;
+        const goalY = visual.targetY + visual.vy * leadSec;
+        visual.container.x += (goalX - visual.container.x) * remoteAlpha;
+        visual.container.y += (goalY - visual.container.y) * remoteAlpha;
       }
 
       if (snapPlayer) {
+        const localMoving =
+          userId === this.bridge.localUserId && (inputVec.dx !== 0 || inputVec.dy !== 0);
         const strideFrame =
           snapPlayer.state === 'frozen'
             ? 0
-            : Math.hypot(snapPlayer.vx, snapPlayer.vy) > 10 ||
-                (userId === this.bridge.localUserId &&
-                  (this.readCombinedInput().dx !== 0 || this.readCombinedInput().dy !== 0))
-              ? Math.floor(this.animClock * 8) % 2
+            : Math.hypot(snapPlayer.vx, snapPlayer.vy) > 10 || localMoving
+              ? Math.floor(this.animClock * 9) % 2
               : 0;
         const texKey = this.ensureMascotTexture(
           snapPlayer.team,
@@ -261,6 +297,9 @@ export class ArenaScene extends Phaser.Scene {
           visual.sprite.setTexture(texKey);
           visual.lastTextureKey = texKey;
         }
+        if (localMoving && inputVec.dx !== 0) {
+          visual.sprite.setFlipX(inputVec.dx < 0);
+        }
       }
     }
   }
@@ -270,7 +309,7 @@ export class ArenaScene extends Phaser.Scene {
       this.localPredX = player.x;
       this.localPredY = player.y;
       visual.container.setPosition(player.x, player.y);
-      this.cameras.main.startFollow(visual.container, true, 0.14, 0.14);
+      this.cameras.main.startFollow(visual.container, true, 0.24, 0.24);
       this.localInitialized = true;
       return;
     }
@@ -303,12 +342,12 @@ export class ArenaScene extends Phaser.Scene {
     }
 
     const drift = Math.hypot(rx - this.localPredX, ry - this.localPredY);
-    if (drift > 65) {
+    if (drift > 75) {
       this.localPredX = rx;
       this.localPredY = ry;
-    } else if (drift > 2) {
-      this.localPredX = Phaser.Math.Linear(this.localPredX, rx, 0.25);
-      this.localPredY = Phaser.Math.Linear(this.localPredY, ry, 0.25);
+    } else if (drift > 8) {
+      this.localPredX = Phaser.Math.Linear(this.localPredX, rx, 0.18);
+      this.localPredY = Phaser.Math.Linear(this.localPredY, ry, 0.18);
     }
   }
 
@@ -329,7 +368,7 @@ export class ArenaScene extends Phaser.Scene {
     return { dx, dy };
   }
 
-  private createPlayerVisual(player: PlayerSnapshot): PlayerVisual {
+  private createPlayerVisual(player: PlayerSnapshot, now: number): PlayerVisual {
     const texKey = this.ensureMascotTexture(player.team, player.color, 'idle', 0);
     const isLocal = player.userId === this.bridge.localUserId;
 
@@ -390,6 +429,9 @@ export class ArenaScene extends Phaser.Scene {
       statusText,
       targetX: player.x,
       targetY: player.y,
+      vx: player.vx,
+      vy: player.vy,
+      lastSnapshotAt: now,
       lastTextureKey: texKey,
     };
   }
@@ -493,6 +535,14 @@ export class ArenaScene extends Phaser.Scene {
     for (const obs of map.obstacles) {
       this.drawObstacle(g, obs, map.groundStyle);
     }
+
+    // Bake static map vector commands into a single GPU texture for 60fps mobile/web rendering
+    if (this.textures.exists('arena-map-baked')) {
+      this.textures.remove('arena-map-baked');
+    }
+    g.generateTexture('arena-map-baked', width, height);
+    g.destroy();
+    this.add.image(0, 0, 'arena-map-baked').setOrigin(0, 0).setDepth(0);
   }
 
   private drawGroundRegion(g: Phaser.GameObjects.Graphics, r: GroundRegion): void {
@@ -833,7 +883,8 @@ export class ArenaScene extends Phaser.Scene {
           backgroundColor: 'rgba(15, 23, 42, 0.55)',
           padding: { x: 6, y: 2 },
         })
-        .setOrigin(0.5);
+        .setOrigin(0.5)
+        .setDepth(2);
     }
   }
 
@@ -882,7 +933,8 @@ export class ArenaScene extends Phaser.Scene {
           backgroundColor: 'rgba(15, 23, 42, 0.65)',
           padding: { x: 6, y: 2 },
         })
-        .setOrigin(0.5);
+        .setOrigin(0.5)
+        .setDepth(2);
     }
   }
 

@@ -147,7 +147,9 @@ export function registerSocketHandlers(
         void socket.join(room.roomCode);
         socket.emit('room:joined', room);
         io.to(room.roomCode).emit('room:update', room);
-        ack?.({ ok: true, room });
+        deps.matchManager.syncRoomAutoStart(room.roomCode);
+        const latest = deps.roomManager.getRoomByCode(room.roomCode) ?? room;
+        ack?.({ ok: true, room: latest });
       } catch (err) {
         const code = err instanceof RoomError ? err.code : 'ROOM_ERROR';
         const message = err instanceof Error ? err.message : 'Could not join room';
@@ -173,7 +175,9 @@ export function registerSocketHandlers(
         void socket.join(room.roomCode);
         socket.emit('room:joined', room);
         io.to(room.roomCode).emit('room:update', room);
-        ack?.({ ok: true, room });
+        deps.matchManager.syncRoomAutoStart(room.roomCode);
+        const latest = deps.roomManager.getRoomByCode(room.roomCode) ?? room;
+        ack?.({ ok: true, room: latest });
       } catch (err) {
         const code = err instanceof RoomError ? err.code : 'MATCHMAKING_ERROR';
         const message = err instanceof Error ? err.message : 'Matchmaking failed';
@@ -198,6 +202,7 @@ export function registerSocketHandlers(
         deps.matchManager.cleanupMatch(code);
       } else if (result?.room) {
         io.to(code).emit('room:update', result.room);
+        deps.matchManager.syncRoomAutoStart(code);
       }
       ack?.({ ok: true });
     });
@@ -207,6 +212,7 @@ export function registerSocketHandlers(
       try {
         const room = deps.roomManager.setPlayerReady(auth.sub, rawPayload.isReady);
         io.to(room.roomCode).emit('room:update', room);
+        deps.matchManager.syncRoomAutoStart(room.roomCode);
       } catch (err) {
         const code = err instanceof RoomError ? err.code : 'ROOM_ERROR';
         const message = err instanceof Error ? err.message : 'Failed to update ready state';
@@ -228,7 +234,9 @@ export function registerSocketHandlers(
           parsed.data.settings,
         );
         io.to(room.roomCode).emit('room:update', room);
-        ack?.({ ok: true, room });
+        deps.matchManager.syncRoomAutoStart(room.roomCode);
+        const latest = deps.roomManager.getRoomByCode(room.roomCode) ?? room;
+        ack?.({ ok: true, room: latest });
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Cannot update settings';
         socket.emit('room:error', { code: 'SETTINGS_ERROR', message });
@@ -316,8 +324,11 @@ export function registerSocketHandlers(
         if (updated) io.to(code).emit('room:update', updated);
       } else {
         const result = deps.roomManager.leaveRoom(auth.sub);
-        if (result?.room) {
+        if (result?.closed) {
+          deps.matchManager.cleanupMatch(code);
+        } else if (result?.room) {
           io.to(code).emit('room:update', result.room);
+          deps.matchManager.syncRoomAutoStart(code);
         }
       }
     });

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {
+  GAME_CONFIG_DEFAULTS,
   resolveMap,
   type GameStateSnapshot,
   type MapId,
@@ -37,6 +38,7 @@ export interface MatchBroadcaster extends GameEngineCallbacks {
 
 export class MatchManager {
   private activeMatches = new Map<string, ActiveMatchState>();
+  private autoStartTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly teamAllocator = new TeamAllocationManager();
   readonly gameEngine = new GameEngine();
 
@@ -46,8 +48,76 @@ export class MatchManager {
     private readonly broadcaster: MatchBroadcaster,
   ) {}
 
+  clearAutoStart(roomCode: string, emitUpdate = false): void {
+    const existingTimer = this.autoStartTimers.get(roomCode);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      this.autoStartTimers.delete(roomCode);
+    }
+    const room = this.roomManager.getInternalRoom(roomCode);
+    if (room && room.autoStartAt !== null) {
+      this.roomManager.setAutoStartAt(roomCode, null);
+      if (emitUpdate) {
+        this.broadcaster.onRoomUpdated(roomCode);
+      }
+    }
+  }
+
+  /**
+   * Starts a 30s automatic lobby countdown once minimum players are present and
+   * every non-host player is Ready; cancels immediately if anyone returns to Waiting.
+   */
+  syncRoomAutoStart(
+    roomCode: string,
+    autoStartDelayMs: number = GAME_CONFIG_DEFAULTS.AUTO_START_COUNTDOWN_SEC * 1000,
+  ): void {
+    const room = this.roomManager.getInternalRoom(roomCode);
+    if (!room) {
+      this.clearAutoStart(roomCode);
+      return;
+    }
+
+    if (!this.roomManager.canAutoStart(room)) {
+      if (this.autoStartTimers.has(roomCode) || room.autoStartAt !== null) {
+        this.clearAutoStart(roomCode, true);
+      }
+      return;
+    }
+
+    if (this.autoStartTimers.has(roomCode) && room.autoStartAt !== null) {
+      return;
+    }
+
+    this.roomManager.setAutoStartAt(roomCode, Date.now() + autoStartDelayMs);
+    this.broadcaster.onRoomUpdated(roomCode);
+
+    const timer = setTimeout(() => {
+      this.autoStartTimers.delete(roomCode);
+      const current = this.roomManager.getInternalRoom(roomCode);
+      if (!current || !this.roomManager.canAutoStart(current)) {
+        if (current) {
+          this.roomManager.setAutoStartAt(roomCode, null);
+          this.broadcaster.onRoomUpdated(roomCode);
+        }
+        return;
+      }
+      try {
+        this.startMatch(roomCode, current.hostId);
+      } catch (err) {
+        console.warn('[MatchManager] Auto-start aborted:', err);
+        this.roomManager.setAutoStartAt(roomCode, null);
+        this.broadcaster.onRoomUpdated(roomCode);
+      }
+    }, autoStartDelayMs);
+
+    this.autoStartTimers.set(roomCode, timer);
+  }
+
   startMatch(roomCode: string, requesterId: string): ActiveMatchState {
     const room: InternalRoom = this.roomManager.validateMatchStart(roomCode, requesterId);
+    this.clearAutoStart(roomCode, false);
+    this.roomManager.setAutoStartAt(roomCode, null);
+
     const map = resolveMap(room.settings.mapId);
     const lobbyPlayers = Array.from(room.players.values());
     const allocatedPlayers = this.teamAllocator.allocateMatchPlayers(
@@ -56,17 +126,15 @@ export class MatchManager {
       map,
     );
 
-    this.roomManager.setRoomStatus(roomCode, 'starting');
-    this.broadcaster.onRoomUpdated(roomCode);
-
+    const now = Date.now();
     const matchId = crypto.randomUUID();
     const match: ActiveMatchState = {
       matchId,
       roomCode,
       map,
       durationSec: room.settings.matchDurationSec,
-      startedAt: Date.now(),
-      endsAt: Date.now() + room.settings.matchDurationSec * 1000,
+      startedAt: now,
+      endsAt: now + room.settings.matchDurationSec * 1000,
       tick: 0,
       ended: false,
       players: allocatedPlayers,
@@ -77,63 +145,20 @@ export class MatchManager {
     };
 
     this.activeMatches.set(roomCode, match);
+    this.roomManager.setRoomStatus(roomCode, 'playing');
+    this.broadcaster.onRoomUpdated(roomCode);
 
-    const assignments = Array.from(allocatedPlayers.values()).map((p) => ({
-      userId: p.userId,
-      team: p.team,
-    }));
+    const initialSnapshot = this.gameEngine.buildSnapshot(match, now);
+    this.broadcaster.onGameStart(roomCode, initialSnapshot);
 
-    let countdown = room.settings.lobbyCountdownSec;
-    this.broadcaster.onCountdown(roomCode, {
-      roomCode,
-      secondsRemaining: countdown,
-      mapId: map.id,
-      assignments,
+    this.gameEngine.startSimulation(match, {
+      onSnapshot: this.broadcaster.onSnapshot,
+      onTimer: this.broadcaster.onTimer,
+      onLeaderboard: this.broadcaster.onLeaderboard,
+      onFreeze: this.broadcaster.onFreeze,
+      onRescue: this.broadcaster.onRescue,
+      onMatchEnd: (code, results, endedMatch) => this.handleMatchEnded(code, results, endedMatch),
     });
-
-    match.countdownTimer = setInterval(() => {
-      countdown -= 1;
-      if (countdown > 0) {
-        this.broadcaster.onCountdown(roomCode, {
-          roomCode,
-          secondsRemaining: countdown,
-          mapId: map.id,
-          assignments,
-        });
-        return;
-      }
-
-      if (match.countdownTimer) {
-        clearInterval(match.countdownTimer);
-        match.countdownTimer = undefined;
-      }
-
-      const currentRoom = this.roomManager.getInternalRoom(roomCode);
-      if (!currentRoom || currentRoom.status === 'closed') {
-        this.cleanupMatch(roomCode);
-        return;
-      }
-
-      const now = Date.now();
-      match.startedAt = now;
-      match.endsAt = now + match.durationSec * 1000;
-      match.lastSecondBroadcast = match.durationSec;
-
-      this.roomManager.setRoomStatus(roomCode, 'playing');
-      this.broadcaster.onRoomUpdated(roomCode);
-
-      const initialSnapshot = this.gameEngine.buildSnapshot(match, now);
-      this.broadcaster.onGameStart(roomCode, initialSnapshot);
-
-      this.gameEngine.startSimulation(match, {
-        onSnapshot: this.broadcaster.onSnapshot,
-        onTimer: this.broadcaster.onTimer,
-        onLeaderboard: this.broadcaster.onLeaderboard,
-        onFreeze: this.broadcaster.onFreeze,
-        onRescue: this.broadcaster.onRescue,
-        onMatchEnd: (code, results, endedMatch) => this.handleMatchEnded(code, results, endedMatch),
-      });
-    }, 1000);
 
     return match;
   }
@@ -201,6 +226,7 @@ export class MatchManager {
   }
 
   cleanupMatch(roomCode: string): void {
+    this.clearAutoStart(roomCode, false);
     const match = this.activeMatches.get(roomCode);
     if (!match) return;
     this.gameEngine.stopTimers(match);
