@@ -5,17 +5,22 @@ export class MatchmakingManager {
   constructor(private readonly roomManager: RoomManager) {}
 
   findOrCreatePublicRoom(user: UserProfile): RoomInfo {
-    const publicRooms = this.roomManager.getPublicRooms();
-    // Prioritize rooms with open slots that already have the most players waiting
-    for (const summary of publicRooms) {
-      if (summary.playerCount < summary.maxPlayers) {
+    const openRooms = this.roomManager
+      .getPublicRooms()
+      .filter((summary) => summary.playerCount < summary.maxPlayers);
+
+    if (openRooms.length > 0) {
+      // Pick any random open/active public room so guests drop right into live rooms anytime
+      const shuffled = [...openRooms].sort(() => Math.random() - 0.5);
+      for (const summary of shuffled) {
         try {
           return this.roomManager.joinRoom(summary.roomCode, user);
         } catch {
-          // Try next room if race condition filled or started it
+          // Try next open public room if full or closed
         }
       }
     }
-    return this.roomManager.createRoom(user, 'public');
+
+    return this.roomManager.createRoom(user, 'public', { minPlayers: 2, mapId: 'random' });
   }
 }

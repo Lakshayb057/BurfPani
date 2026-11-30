@@ -9,8 +9,21 @@ import { apiClient } from '../services/apiClient';
 
 export function MatchResultsScreen() {
   const { results, room, setScreen, leaveRoom } = useGame();
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (room?.visibility !== 'public' || !room.autoStartAt) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [room?.visibility, room?.autoStartAt]);
 
   if (!results) return null;
+
+  const publicRestartSecLeft =
+    room?.visibility === 'public' && room.autoStartAt
+      ? Math.max(0, Math.ceil((room.autoStartAt - nowMs) / 1000))
+      : null;
 
   const isBarfWin = results.winningTeam === 'barf';
   const survivorsCount = results.players.filter((p) => p.team === 'pani' && p.survived).length;
@@ -189,21 +202,39 @@ export function MatchResultsScreen() {
           </table>
         </div>
 
-        <div className="flex flex-wrap gap-3">
-          {room && (
-            <button
-              onClick={() => setScreen('lobby')}
-              className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-sky-500 px-6 py-3.5 text-sm font-black text-slate-950 shadow-lg shadow-cyan-500/20 hover:brightness-110"
-            >
-              <RotateCcw className="h-4 w-4" /> Return to Room Lobby
-            </button>
+        <div className="space-y-3">
+          {room?.visibility === 'public' && (
+            <div className="glass-subcard flex flex-wrap items-center justify-between gap-3 rounded-2xl border-cyan-300/45 bg-cyan-500/15 px-5 py-3.5 text-sm">
+              <div className="font-black text-cyan-200">
+                Perpetual Public Room •{' '}
+                {publicRestartSecLeft !== null
+                  ? `Next round auto-starting in ${publicRestartSecLeft}s...`
+                  : 'Waiting for 2+ guests in room to auto-start next round'}
+              </div>
+              {publicRestartSecLeft !== null && (
+                <span className="rounded-xl bg-cyan-400 px-3 py-1 font-mono text-sm font-black text-slate-950">
+                  {publicRestartSecLeft}s
+                </span>
+              )}
+            </div>
           )}
-          <button
-            onClick={leaveRoom}
-            className="glass-btn flex items-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-bold text-white"
-          >
-            <Home className="h-4 w-4" /> Main Menu
-          </button>
+
+          <div className="flex flex-wrap gap-3">
+            {room && (
+              <button
+                onClick={() => setScreen('lobby')}
+                className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-sky-500 px-6 py-3.5 text-sm font-black text-slate-950 shadow-lg shadow-cyan-500/20 hover:brightness-110"
+              >
+                <RotateCcw className="h-4 w-4" /> Return to Room Lobby
+              </button>
+            )}
+            <button
+              onClick={leaveRoom}
+              className="glass-btn flex items-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-bold text-white"
+            >
+              <Home className="h-4 w-4" /> Main Menu
+            </button>
+          </div>
         </div>
       </div>
     </ArcadeBackdrop>

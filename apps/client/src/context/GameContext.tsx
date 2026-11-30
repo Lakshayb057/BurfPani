@@ -216,7 +216,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   );
 
   const initializeSession = useCallback(
-    async (token: string, nextUser: UserProfile) => {
+    async (token: string, nextUser: UserProfile, autoJoinPublic = false) => {
       setStoredToken(token);
       let hydrated = nextUser;
       if (nextUser.isGuest) {
@@ -230,6 +230,32 @@ export function GameProvider({ children }: { children: ReactNode }) {
       attachSocketListeners(sock, hydrated);
       if (hydrated.isGuest) {
         sock.emit('player:customize', hydrated.customization);
+      }
+      if (autoJoinPublic && hydrated.isGuest) {
+        await new Promise<void>((resolve) => {
+          const triggerJoin = () => {
+            sock.emit('matchmaking:join', (ack) => {
+              if (ack.ok) {
+                setRoom(ack.room);
+                setScreen((prev) => (prev === 'arena' ? prev : 'lobby'));
+              } else {
+                setBannerError(ack.error);
+                setScreen('menu');
+              }
+              resolve();
+            });
+          };
+          if (sock.connected) {
+            triggerJoin();
+          } else {
+            sock.once('connect', triggerJoin);
+            sock.once('connect_error', () => {
+              setScreen('menu');
+              resolve();
+            });
+          }
+        });
+        return;
       }
       setScreen('menu');
     },
@@ -277,7 +303,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const enterAsGuest = async (username: string) => {
     const res = await apiClient.guest(username);
-    await initializeSession(res.token, res.user);
+    await initializeSession(res.token, res.user, true);
   };
 
   const logout = async () => {
@@ -329,7 +355,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       sock.emit('room:join', { roomCode: code.trim().toUpperCase() }, (ack) => {
         if (ack.ok) {
           setRoom(ack.room);
-          setScreen('lobby');
+          setScreen((prev) => (prev === 'arena' ? prev : 'lobby'));
           resolve();
         } else {
           setBannerError(ack.error);
@@ -345,7 +371,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       sock.emit('matchmaking:join', (ack) => {
         if (ack.ok) {
           setRoom(ack.room);
-          setScreen('lobby');
+          setScreen((prev) => (prev === 'arena' ? prev : 'lobby'));
           resolve();
         } else {
           setBannerError(ack.error);

@@ -275,13 +275,15 @@ export function ProfileScreen() {
               onSubmit={(e) => void save(e)}
               className="mt-6 space-y-3 border-t border-white/15 pt-6"
             >
-              <label className="block text-xs font-semibold text-slate-100">Update Username</label>
+              <label className="block text-xs font-semibold text-slate-100">
+                Update Username <span className="text-slate-300">(min 8 chars + special char like _ or @)</span>
+              </label>
               <div className="flex gap-3">
                 <input
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  minLength={3}
-                  maxLength={20}
+                  minLength={8}
+                  maxLength={24}
                   className="glass-input flex-1 rounded-xl px-3.5 py-2.5 text-sm"
                 />
                 <button

@@ -21,13 +21,25 @@ export const mapIdOrRandomSchema = z.enum([
   'random',
 ]);
 
+export const USERNAME_ALLOWED_REGEX = /^[a-zA-Z0-9_@.\-!#$%&*]+$/;
+export const USERNAME_SPECIAL_REGEX = /[_@.\-!#$%&*]/;
+
+export const usernameRuleSchema = z
+  .string()
+  .trim()
+  .min(8, 'Username must be at least 8 characters')
+  .max(24, 'Username must be at most 24 characters')
+  .regex(
+    USERNAME_ALLOWED_REGEX,
+    'Username may only contain letters, numbers, and special characters (_ @ . - ! # $ % & *)',
+  )
+  .regex(
+    USERNAME_SPECIAL_REGEX,
+    'Username must include at least one special character (such as _ or @)',
+  );
+
 export const registerSchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .min(3, 'Username must be at least 3 characters')
-    .max(20, 'Username must be at most 20 characters')
-    .regex(/^[a-zA-Z0-9_]+$/, 'Username may only contain letters, numbers, and underscores'),
+  username: usernameRuleSchema,
   email: z.string().trim().email('Invalid email address').optional().or(z.literal('')),
   password: z.string().min(6, 'Password must be at least 6 characters').max(128),
 });
@@ -47,13 +59,7 @@ export const guestAuthSchema = z.object({
 });
 
 export const updateProfileSchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .min(3)
-    .max(20)
-    .regex(/^[a-zA-Z0-9_]+$/)
-    .optional(),
+  username: usernameRuleSchema.optional(),
   avatar: z.string().max(64).optional(),
 });
 

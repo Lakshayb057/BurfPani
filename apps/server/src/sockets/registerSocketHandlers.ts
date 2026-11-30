@@ -100,6 +100,12 @@ export function registerSocketHandlers(
         ack?.({ ok: false, error: 'Invalid session', code: 'UNAUTHORIZED' });
         return;
       }
+      if (!user.isGuest && parsed.data.visibility === 'public') {
+        const msg = 'Registered accounts can only create private Room-ID lobbies';
+        socket.emit('room:error', { code: 'FORBIDDEN', message: msg });
+        ack?.({ ok: false, error: msg, code: 'FORBIDDEN' });
+        return;
+      }
       try {
         const prevCode = deps.roomManager.getRoomCodeForUser(auth.sub);
         const room = deps.roomManager.createRoom(
@@ -137,6 +143,14 @@ export function registerSocketHandlers(
         return;
       }
       try {
+        const targetRoom = deps.roomManager.getRoomByCode(parsed.data.roomCode);
+        if (!user.isGuest && targetRoom?.visibility === 'public') {
+          const msg =
+            'Registered accounts play in private Room-ID lobbies. Create or join a private room instead.';
+          socket.emit('room:error', { code: 'FORBIDDEN', message: msg });
+          ack?.({ ok: false, error: msg, code: 'FORBIDDEN' });
+          return;
+        }
         const prevCode = deps.roomManager.getRoomCodeForUser(auth.sub);
         const room = deps.roomManager.joinRoom(parsed.data.roomCode, user);
         if (prevCode && prevCode !== room.roomCode) {
@@ -147,7 +161,17 @@ export function registerSocketHandlers(
         void socket.join(room.roomCode);
         socket.emit('room:joined', room);
         io.to(room.roomCode).emit('room:update', room);
-        deps.matchManager.syncRoomAutoStart(room.roomCode);
+
+        const joinedPlayer = room.players.find((p) => p.userId === user.id);
+        const midMatchSnapshot =
+          room.visibility === 'public' && room.status === 'playing' && joinedPlayer
+            ? deps.matchManager.addMidMatchPlayer(room.roomCode, joinedPlayer)
+            : null;
+        if (midMatchSnapshot) {
+          socket.emit('game:start', midMatchSnapshot);
+        } else {
+          deps.matchManager.syncRoomAutoStart(room.roomCode);
+        }
         const latest = deps.roomManager.getRoomByCode(room.roomCode) ?? room;
         ack?.({ ok: true, room: latest });
       } catch (err) {
@@ -164,6 +188,13 @@ export function registerSocketHandlers(
         ack?.({ ok: false, error: 'Invalid session', code: 'UNAUTHORIZED' });
         return;
       }
+      if (!user.isGuest) {
+        const msg =
+          'Registered accounts play in private Room-ID lobbies. Use Create Room or Join Room instead.';
+        socket.emit('room:error', { code: 'FORBIDDEN', message: msg });
+        ack?.({ ok: false, error: msg, code: 'FORBIDDEN' });
+        return;
+      }
       try {
         const prevCode = deps.roomManager.getRoomCodeForUser(auth.sub);
         const room = deps.matchmakingManager.findOrCreatePublicRoom(user);
@@ -175,7 +206,17 @@ export function registerSocketHandlers(
         void socket.join(room.roomCode);
         socket.emit('room:joined', room);
         io.to(room.roomCode).emit('room:update', room);
-        deps.matchManager.syncRoomAutoStart(room.roomCode);
+
+        const joinedPlayer = room.players.find((p) => p.userId === user.id);
+        const midMatchSnapshot =
+          room.status === 'playing' && joinedPlayer
+            ? deps.matchManager.addMidMatchPlayer(room.roomCode, joinedPlayer)
+            : null;
+        if (midMatchSnapshot) {
+          socket.emit('game:start', midMatchSnapshot);
+        } else {
+          deps.matchManager.syncRoomAutoStart(room.roomCode);
+        }
         const latest = deps.roomManager.getRoomByCode(room.roomCode) ?? room;
         ack?.({ ok: true, room: latest });
       } catch (err) {
@@ -228,6 +269,10 @@ export function registerSocketHandlers(
         return;
       }
       try {
+        if (!auth.isGuest && parsed.data.visibility === 'public') {
+          ack?.({ ok: false, error: 'Registered rooms must remain private' });
+          return;
+        }
         const room = deps.roomManager.updateSettings(
           auth.sub,
           parsed.data.visibility,

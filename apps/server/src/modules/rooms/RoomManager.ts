@@ -80,9 +80,14 @@ export class RoomManager {
       ...partialSettings,
     };
 
-    // Clamp capacity & minPlayers safely
-    settings.maxPlayers = Math.min(gameConfig.maxPlayers, Math.max(gameConfig.minPlayers, settings.maxPlayers));
-    settings.minPlayers = Math.min(settings.maxPlayers, Math.max(2, settings.minPlayers));
+    // Clamp capacity & minPlayers safely (public lifetime guest rooms start with min 2 players)
+    const defaultMin = visibility === 'public' ? 2 : gameConfig.minPlayers;
+    const minBound = visibility === 'public' ? 2 : 2;
+    settings.maxPlayers = Math.min(gameConfig.maxPlayers, Math.max(defaultMin, settings.maxPlayers));
+    settings.minPlayers = Math.min(settings.maxPlayers, Math.max(minBound, settings.minPlayers));
+    if (visibility === 'public' && partialSettings?.minPlayers === undefined) {
+      settings.minPlayers = 2;
+    }
 
     const hostPlayer: LobbyPlayer = {
       userId: hostUser.id,
@@ -121,7 +126,7 @@ export class RoomManager {
       throw new RoomError('ROOM_NOT_FOUND', 'Room not found or has closed');
     }
 
-    // Rejoining same room while waiting/finished
+    // Rejoining same room while waiting/finished/playing
     if (room.players.has(user.id)) {
       const existingPlayer = room.players.get(user.id)!;
       existingPlayer.connected = true;
@@ -130,7 +135,8 @@ export class RoomManager {
       return this.toRoomInfo(room);
     }
 
-    if (room.status === 'playing' || room.status === 'starting') {
+    // Only private rooms block joining once playing; public rooms allow drop-in anytime
+    if (room.visibility !== 'public' && (room.status === 'playing' || room.status === 'starting')) {
       throw new RoomError('MATCH_IN_PROGRESS', 'Cannot join while a match is already in progress');
     }
 
@@ -148,19 +154,24 @@ export class RoomManager {
       this.leaveRoom(user.id);
     }
 
+    const becameHost = room.players.size === 0 || !room.players.has(room.hostId);
+    const autoReady = room.visibility === 'public' || becameHost;
     const player: LobbyPlayer = {
       userId: user.id,
       username: user.username,
       isGuest: user.isGuest,
       avatar: user.avatar,
-      isHost: false,
-      isReady: false,
-      state: 'waiting',
+      isHost: becameHost,
+      isReady: autoReady,
+      state: autoReady ? 'ready' : 'waiting',
       customization: { ...user.customization },
       connected: true,
       joinedAt: Date.now(),
     };
 
+    if (becameHost) {
+      room.hostId = user.id;
+    }
     room.players.set(user.id, player);
     this.userRoomMap.set(user.id, roomCode);
     return this.toRoomInfo(room);
@@ -177,6 +188,18 @@ export class RoomManager {
     room.players.delete(userId);
 
     if (room.players.size === 0) {
+      if (room.visibility === 'public') {
+        const anotherOpenPublicExists = Array.from(this.roomsByCode.values()).some(
+          (r) => r.visibility === 'public' && r.roomCode !== roomCode && r.status !== 'closed',
+        );
+        if (!anotherOpenPublicExists) {
+          // Keep at least one perpetual lifetime public guest room open forever
+          room.status = 'waiting';
+          room.autoStartAt = null;
+          room.hostId = '';
+          return { roomCode, room: this.toRoomInfo(room), closed: true };
+        }
+      }
       room.status = 'closed';
       this.roomsByCode.delete(roomCode);
       return { roomCode, room: null, closed: true };
@@ -283,12 +306,12 @@ export class RoomManager {
   getPublicRooms(): PublicRoomSummary[] {
     const list: PublicRoomSummary[] = [];
     for (const room of this.roomsByCode.values()) {
-      if (room.visibility !== 'public' || room.status !== 'waiting') continue;
+      if (room.visibility !== 'public' || room.status === 'closed') continue;
       const host = room.players.get(room.hostId);
       list.push({
         id: room.id,
         roomCode: room.roomCode,
-        hostUsername: host?.username ?? 'Host',
+        hostUsername: host?.username ?? 'Public Host',
         playerCount: room.players.size,
         maxPlayers: room.settings.maxPlayers,
         status: room.status,
@@ -317,10 +340,15 @@ export class RoomManager {
         this.userRoomMap.delete(player.userId);
         continue;
       }
-      player.isReady = player.isHost;
-      player.state = player.isHost ? 'ready' : 'waiting';
+      const nextReady = room.visibility === 'public' || player.isHost;
+      player.isReady = nextReady;
+      player.state = nextReady ? 'ready' : 'waiting';
     }
     if (room.players.size === 0) {
+      if (room.visibility === 'public') {
+        room.hostId = '';
+        return this.toRoomInfo(room);
+      }
       room.status = 'closed';
       this.roomsByCode.delete(roomCode);
       return null;
@@ -354,7 +382,9 @@ export class RoomManager {
   }
 
   canAutoStart(room: InternalRoom): boolean {
-    if (room.status !== 'waiting') return false;
+    if (room.status !== 'waiting' && !(room.visibility === 'public' && room.status === 'finished')) {
+      return false;
+    }
     const connectedCount = Array.from(room.players.values()).filter((p) => p.connected).length;
     if (connectedCount < room.settings.minPlayers) return false;
     return this.areAllPlayersReady(room);

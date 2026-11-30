@@ -208,6 +208,13 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
       res.status(401).json({ error: 'User session invalid', code: 'UNAUTHORIZED' });
       return;
     }
+    if (!user.isGuest && parsed.data.visibility === 'public') {
+      res.status(403).json({
+        error: 'Registered accounts can only create private Room-ID lobbies',
+        code: 'FORBIDDEN',
+      });
+      return;
+    }
     try {
       const room = deps.roomManager.createRoom(user, parsed.data.visibility, parsed.data.settings);
       res.status(201).json({ room });
@@ -220,7 +227,14 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
     }
   });
 
-  router.get('/rooms', requireAuth, (_req: AuthenticatedRequest, res: Response) => {
+  router.get('/rooms', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+    if (!req.auth?.isGuest) {
+      res.status(403).json({
+        error: 'Public lobbies are for Guest players. Registered players use private Room IDs.',
+        code: 'FORBIDDEN',
+      });
+      return;
+    }
     res.json({ rooms: deps.roomManager.getPublicRooms() });
   });
 
@@ -229,6 +243,13 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
     const room = deps.roomManager.getRoomByCode(code);
     if (!room) {
       res.status(404).json({ error: 'Room not found', code: 'ROOM_NOT_FOUND' });
+      return;
+    }
+    if (!req.auth?.isGuest && room.visibility === 'public') {
+      res.status(403).json({
+        error: 'Registered accounts play in private Room-ID lobbies',
+        code: 'FORBIDDEN',
+      });
       return;
     }
     res.json({ room });
@@ -242,6 +263,14 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
     }
     try {
       const code = String(req.params.code ?? '');
+      const target = deps.roomManager.getRoomByCode(code);
+      if (!user.isGuest && target?.visibility === 'public') {
+        res.status(403).json({
+          error: 'Registered accounts play in private Room-ID lobbies',
+          code: 'FORBIDDEN',
+        });
+        return;
+      }
       const room = deps.roomManager.joinRoom(code, user);
       res.json({ room });
     } catch (err) {

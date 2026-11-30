@@ -153,7 +153,7 @@ export function PublicMatchmakingScreen() {
 }
 
 export function CreatePrivateRoomScreen() {
-  const { setScreen, createRoom } = useGame();
+  const { user, setScreen, createRoom } = useGame();
   const [visibility, setVisibility] = useState<RoomVisibility>('private');
   const [mapId, setMapId] = useState<MapId | 'random'>('random');
   const [duration, setDuration] = useState<number>(GAME_CONFIG_DEFAULTS.MATCH_DURATION_SEC);
@@ -161,11 +161,13 @@ export function CreatePrivateRoomScreen() {
   const [mapModalOpen, setMapModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  const effectiveVisibility: RoomVisibility = !user?.isGuest ? 'private' : visibility;
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     try {
-      await createRoom(visibility, {
+      await createRoom(effectiveVisibility, {
         mapId,
         matchDurationSec: duration,
         maxPlayers,
@@ -181,33 +183,39 @@ export function CreatePrivateRoomScreen() {
     <ArcadeBackdrop>
       <div className="mx-auto max-w-2xl px-4 py-8">
         <PageBackHeader
-          title="Create Match Room"
-          subtitle="Pick your ground theme, privacy, duration, and player limit."
+          title="Create Private Room"
+          subtitle="Generate a unique Room ID & customize ground theme, duration, and capacity."
           onBack={() => setScreen('menu')}
         />
 
         <form onSubmit={(e) => void submit(e)} className="arcade-card space-y-6 rounded-3xl p-6 sm:p-8">
-          <div>
-            <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-300">
-              Room Visibility
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              {(['private', 'public'] as RoomVisibility[]).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  onClick={() => setVisibility(v)}
-                  className={`rounded-2xl border py-3 text-sm font-black capitalize backdrop-blur-md transition ${
-                    visibility === v
-                      ? 'border-cyan-300 bg-cyan-400/25 text-white shadow-[0_0_20px_rgba(34,211,238,0.18)]'
-                      : 'glass-subcard text-slate-200/80 hover:border-white/40 hover:text-white'
-                  }`}
-                >
-                  {v === 'private' ? '🔒 Private (Room Code)' : '🌐 Public (Open Lobby)'}
-                </button>
-              ))}
+          {user?.isGuest ? (
+            <div>
+              <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-300">
+                Room Visibility
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                {(['private', 'public'] as RoomVisibility[]).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setVisibility(v)}
+                    className={`rounded-2xl border py-3 text-sm font-black capitalize backdrop-blur-md transition ${
+                      visibility === v
+                        ? 'border-cyan-300 bg-cyan-400/25 text-white shadow-[0_0_20px_rgba(34,211,238,0.18)]'
+                        : 'glass-subcard text-slate-200/80 hover:border-white/40 hover:text-white'
+                    }`}
+                  >
+                    {v === 'private' ? '🔒 Private (Room Code)' : '🌐 Public (Open Lobby)'}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="glass-subcard rounded-2xl border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-xs font-semibold text-emerald-200">
+              🔒 Private Room-ID Lobby • Share your generated 6-character Room ID to invite friends.
+            </div>
+          )}
 
           <div>
             <div className="mb-2 flex items-center justify-between">
@@ -407,8 +415,12 @@ export function RoomLobbyScreen() {
   const hasEnoughPlayers = room.players.length >= room.settings.minPlayers;
   const allReady = waitingPlayers.length === 0;
   const canStart = isHost && hasEnoughPlayers && allReady && room.status === 'waiting';
+  const autoStartMaxSec = room.visibility === 'public' ? 10 : 30;
   const autoStartSecLeft =
-    room.autoStartAt && hasEnoughPlayers && allReady && room.status === 'waiting'
+    room.autoStartAt &&
+    hasEnoughPlayers &&
+    allReady &&
+    (room.status === 'waiting' || room.status === 'finished')
       ? Math.max(0, Math.ceil((room.autoStartAt - nowMs) / 1000))
       : null;
 
@@ -653,16 +665,18 @@ export function RoomLobbyScreen() {
               ) : (
                 <div className="glass-subcard overflow-hidden rounded-2xl border-emerald-300/45 bg-emerald-500/15 px-3.5 py-2.5 text-center">
                   <div className="text-xs font-black text-emerald-200">
-                    All players Ready! Auto-starting in{' '}
+                    {room.visibility === 'public'
+                      ? 'Perpetual Public Arena! Auto-starting in '
+                      : 'All players Ready! Auto-starting in '}
                     <span className="font-mono text-sm text-white">
-                      {autoStartSecLeft ?? 30}s
+                      {autoStartSecLeft ?? autoStartMaxSec}s
                     </span>
                   </div>
                   <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-950/50">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-300 transition-[width] duration-200"
                       style={{
-                        width: `${Math.min(100, Math.max(0, ((autoStartSecLeft ?? 30) / 30) * 100))}%`,
+                        width: `${Math.min(100, Math.max(0, ((autoStartSecLeft ?? autoStartMaxSec) / autoStartMaxSec) * 100))}%`,
                       }}
                     />
                   </div>

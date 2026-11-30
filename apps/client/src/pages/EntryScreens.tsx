@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { usernameRuleSchema } from '@barf-pani/shared';
 import { ArrowLeft } from 'lucide-react';
 import {
   ArcadeBackdrop,
@@ -135,6 +136,13 @@ export function AuthScreen() {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (mode === 'register') {
+      const check = usernameRuleSchema.safeParse(username);
+      if (!check.success) {
+        setError(check.error.issues[0]?.message ?? 'Invalid username');
+        return;
+      }
+    }
     setBusy(true);
     try {
       if (mode === 'login') {
@@ -205,17 +213,25 @@ export function AuthScreen() {
             <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-100">
-                  {mode === 'login' ? 'Username or Email' : 'Username'}
+                  {mode === 'login' ? 'Username or Email' : 'Unique Username'}
                 </label>
                 <input
                   required
+                  minLength={mode === 'register' ? 8 : 1}
+                  maxLength={mode === 'register' ? 24 : 64}
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder={
-                    mode === 'login' ? 'player_one or email' : '3-20 letters, numbers, _'
+                    mode === 'login' ? 'player_one@1 or email' : 'Min 8 chars, include _ @ . - !'
                   }
                   className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
                 />
+                {mode === 'register' && (
+                  <p className="mt-1 text-[11px] text-cyan-200/80">
+                    Must be unique, at least 8 characters, and contain a special character (e.g.{' '}
+                    <code>_</code>, <code>@</code>, <code>.</code>, <code>-</code>, <code>!</code>).
+                  </p>
+                )}
               </div>
 
               {mode === 'register' && (
@@ -305,7 +321,8 @@ export function GuestEntryScreen() {
 
           <h2 className="text-2xl font-black text-white">Quick Guest Entry</h2>
           <p className="mt-1 text-xs text-slate-200/80">
-            Pick a display name and jump straight into public or private arenas!
+            Enter your name to drop straight into an active public arena anytime — endless 10s
+            auto-restarting rounds!
           </p>
 
           <form onSubmit={(e) => void submit(e)} className="mt-5 space-y-4">
@@ -332,7 +349,7 @@ export function GuestEntryScreen() {
               disabled={busy}
               className="w-full rounded-xl bg-gradient-to-r from-cyan-400 to-sky-500 py-3 text-sm font-black text-slate-950 shadow-lg shadow-cyan-500/20 hover:brightness-110 disabled:opacity-50"
             >
-              {busy ? 'Joining...' : 'Enter Arena'}
+              {busy ? 'Joining Live Arena...' : 'Enter Random Public Room'}
             </button>
           </form>
         </div>

@@ -1,8 +1,10 @@
 import crypto from 'node:crypto';
 import {
+  calculateChaserCount,
   GAME_CONFIG_DEFAULTS,
   resolveMap,
   type GameStateSnapshot,
+  type LobbyPlayer,
   type MapId,
   type MatchResultsPayload,
   type PlayerInputPayload,
@@ -12,7 +14,7 @@ import type { IStorageRepository } from '../../repositories/StorageRepository.js
 import type { InternalRoom, RoomManager } from '../rooms/RoomManager.js';
 import { GameEngine, type GameEngineCallbacks } from './GameEngine.js';
 import { TeamAllocationManager } from './TeamAllocationManager.js';
-import type { ActiveMatchState } from './types.js';
+import { getPlayerColorForTeam, type ActiveMatchPlayer, type ActiveMatchState } from './types.js';
 
 export interface MatchBroadcaster extends GameEngineCallbacks {
   onCountdown: (
@@ -39,6 +41,7 @@ export interface MatchBroadcaster extends GameEngineCallbacks {
 export class MatchManager {
   private activeMatches = new Map<string, ActiveMatchState>();
   private autoStartTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private publicRestartTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly teamAllocator = new TeamAllocationManager();
   readonly gameEngine = new GameEngine();
 
@@ -54,6 +57,11 @@ export class MatchManager {
       clearTimeout(existingTimer);
       this.autoStartTimers.delete(roomCode);
     }
+    const existingPublicTimer = this.publicRestartTimers.get(roomCode);
+    if (existingPublicTimer) {
+      clearTimeout(existingPublicTimer);
+      this.publicRestartTimers.delete(roomCode);
+    }
     const room = this.roomManager.getInternalRoom(roomCode);
     if (room && room.autoStartAt !== null) {
       this.roomManager.setAutoStartAt(roomCode, null);
@@ -65,15 +73,19 @@ export class MatchManager {
 
   /**
    * Starts a 30s automatic lobby countdown once minimum players are present and
-   * every non-host player is Ready; cancels immediately if anyone returns to Waiting.
+   * every non-host player is Ready (or 10s for public guest rooms); cancels if not ready.
    */
   syncRoomAutoStart(
     roomCode: string,
-    autoStartDelayMs: number = GAME_CONFIG_DEFAULTS.AUTO_START_COUNTDOWN_SEC * 1000,
+    autoStartDelayMs?: number,
   ): void {
     const room = this.roomManager.getInternalRoom(roomCode);
     if (!room) {
       this.clearAutoStart(roomCode);
+      return;
+    }
+
+    if (room.visibility === 'public' && room.status === 'finished' && this.publicRestartTimers.has(roomCode)) {
       return;
     }
 
@@ -88,7 +100,11 @@ export class MatchManager {
       return;
     }
 
-    this.roomManager.setAutoStartAt(roomCode, Date.now() + autoStartDelayMs);
+    const effectiveDelayMs =
+      autoStartDelayMs ??
+      (room.visibility === 'public' ? 10_000 : GAME_CONFIG_DEFAULTS.AUTO_START_COUNTDOWN_SEC * 1000);
+
+    this.roomManager.setAutoStartAt(roomCode, Date.now() + effectiveDelayMs);
     this.broadcaster.onRoomUpdated(roomCode);
 
     const timer = setTimeout(() => {
@@ -108,9 +124,87 @@ export class MatchManager {
         this.roomManager.setAutoStartAt(roomCode, null);
         this.broadcaster.onRoomUpdated(roomCode);
       }
-    }, autoStartDelayMs);
+    }, effectiveDelayMs);
 
     this.autoStartTimers.set(roomCode, timer);
+  }
+
+  /**
+   * Drops a guest player directly into a live public match with balanced team assignment.
+   * Returns a snapshot if the room has an active match (or null if the room is in lobby).
+   */
+  addMidMatchPlayer(roomCode: string, lobbyPlayer: LobbyPlayer): GameStateSnapshot | null {
+    const match = this.activeMatches.get(roomCode);
+    const room = this.roomManager.getInternalRoom(roomCode);
+    if (!match || match.ended || !room || room.visibility !== 'public') {
+      return null;
+    }
+
+    if (match.players.has(lobbyPlayer.userId)) {
+      return this.handleReconnect(roomCode, lobbyPlayer.userId);
+    }
+
+    const activePlayers = Array.from(match.players.values()).filter((p) => !p.permanentlyDisconnected);
+    const barfCount = activePlayers.filter((p) => p.team === 'barf').length;
+    const desiredChasers = calculateChaserCount(activePlayers.length + 1, room.settings.chaserRatio);
+    const team: Team = barfCount < desiredChasers ? 'barf' : 'pani';
+
+    let spawn = match.map.runnerSpawns[0];
+    if (team === 'barf') {
+      spawn =
+        match.map.chaserSpawns[Math.floor(Math.random() * match.map.chaserSpawns.length)] ??
+        match.map.chaserSpawns[0];
+    } else {
+      const chasers = activePlayers.filter((p) => p.team === 'barf');
+      if (chasers.length > 0 && match.map.runnerSpawns.length > 1) {
+        let bestDist = -1;
+        for (const candidate of match.map.runnerSpawns) {
+          const minChaserDist = chasers.reduce((best, c) => {
+            const d = Math.hypot(c.x - candidate.x, c.y - candidate.y);
+            return Math.min(best, d);
+          }, Infinity);
+          if (minChaserDist > bestDist) {
+            bestDist = minChaserDist;
+            spawn = candidate;
+          }
+        }
+      } else {
+        spawn =
+          match.map.runnerSpawns[Math.floor(Math.random() * match.map.runnerSpawns.length)] ??
+          match.map.runnerSpawns[0];
+      }
+    }
+
+    const newPlayer: ActiveMatchPlayer = {
+      userId: lobbyPlayer.userId,
+      username: lobbyPlayer.username,
+      isGuest: lobbyPlayer.isGuest,
+      team,
+      state: team === 'barf' ? 'chaser' : 'running',
+      color: getPlayerColorForTeam(lobbyPlayer, team),
+      x: spawn.x,
+      y: spawn.y,
+      vx: 0,
+      vy: 0,
+      facing: team === 'barf' ? 'right' : 'left',
+      animation: 'idle',
+      inputDx: 0,
+      inputDy: 0,
+      lastProcessedInputSeq: 0,
+      freezes: 0,
+      uniqueFreezes: 0,
+      frozenRunnerIds: new Set<string>(),
+      rescues: 0,
+      score: 0,
+      rescueImmunityUntil: Date.now() + 2000,
+      connected: lobbyPlayer.connected,
+      permanentlyDisconnected: false,
+    };
+
+    match.players.set(lobbyPlayer.userId, newPlayer);
+    const snapshot = this.gameEngine.buildSnapshot(match, Date.now());
+    this.broadcaster.onSnapshot(roomCode, snapshot);
+    return snapshot;
   }
 
   startMatch(roomCode: string, requesterId: string): ActiveMatchState {
@@ -248,7 +342,38 @@ export class MatchManager {
 
     this.activeMatches.delete(roomCode);
 
-    // Reset room back to waiting after short post-match window so players can play again
+    const room = this.roomManager.getInternalRoom(roomCode);
+    if (room && room.visibility === 'public') {
+      // Perpetual public room: auto-restart next round after 10 seconds
+      const existingPublicTimer = this.publicRestartTimers.get(roomCode);
+      if (existingPublicTimer) clearTimeout(existingPublicTimer);
+
+      const restartDelayMs = 10_000;
+      this.roomManager.setAutoStartAt(roomCode, Date.now() + restartDelayMs);
+      this.broadcaster.onRoomUpdated(roomCode);
+
+      const timer = setTimeout(() => {
+        this.publicRestartTimers.delete(roomCode);
+        const reset = this.roomManager.resetRoomToWaiting(roomCode);
+        const current = this.roomManager.getInternalRoom(roomCode);
+        if (!reset || !current) return;
+
+        if (this.roomManager.canAutoStart(current)) {
+          try {
+            this.startMatch(roomCode, current.hostId);
+            return;
+          } catch (err) {
+            console.warn('[MatchManager] Public auto-restart failed:', err);
+          }
+        }
+        this.broadcaster.onRoomUpdated(roomCode);
+      }, restartDelayMs);
+
+      this.publicRestartTimers.set(roomCode, timer);
+      return;
+    }
+
+    // Reset private room back to waiting after short post-match window so players can play again
     setTimeout(() => {
       const reset = this.roomManager.resetRoomToWaiting(roomCode);
       if (reset) {

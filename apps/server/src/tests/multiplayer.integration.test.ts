@@ -41,24 +41,35 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     await serverApp.storage.close();
   });
 
-  it('registers, logs in, rejects invalid credentials, and persists mascot color customization', async () => {
-    const reg = await request(serverApp.app)
-      .post('/api/auth/register')
-      .send({ username: 'HeroPlayer', email: 'hero@example.com', password: 'password123' })
-      .expect(201);
-    expect(reg.body.user.username).toBe('HeroPlayer');
-    expect(reg.body.token).toBeTruthy();
-
-    // Duplicate registration rejected
+  it('enforces username rules (8+ chars + special char + unique), registers, logs in, and restricts registered users to private Room IDs', async () => {
+    // Reject short username (< 8 chars) and username missing a special character
     await request(serverApp.app)
       .post('/api/auth/register')
-      .send({ username: 'HeroPlayer', password: 'password123' })
+      .send({ username: 'Short_1', email: 'short@example.com', password: 'password123' })
+      .expect(400);
+
+    await request(serverApp.app)
+      .post('/api/auth/register')
+      .send({ username: 'HeroPlayer1', email: 'nospec@example.com', password: 'password123' })
+      .expect(400);
+
+    const reg = await request(serverApp.app)
+      .post('/api/auth/register')
+      .send({ username: 'Hero_Player!', email: 'hero@example.com', password: 'password123' })
+      .expect(201);
+    expect(reg.body.user.username).toBe('Hero_Player!');
+    expect(reg.body.token).toBeTruthy();
+
+    // Duplicate registration rejected (case-insensitive primary key)
+    await request(serverApp.app)
+      .post('/api/auth/register')
+      .send({ username: 'hero_player!', password: 'password123' })
       .expect(409);
 
     // Wrong password rejected
     await request(serverApp.app)
       .post('/api/auth/login')
-      .send({ usernameOrEmail: 'HeroPlayer', password: 'wrong' })
+      .send({ usernameOrEmail: 'Hero_Player!', password: 'wrong' })
       .expect(401);
 
     // Valid login
@@ -67,6 +78,33 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
       .send({ usernameOrEmail: 'hero@example.com', password: 'password123' })
       .expect(200);
     const token = login.body.token as string;
+
+    // Registered users cannot access public room list or create public rooms
+    await request(serverApp.app)
+      .get('/api/rooms')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(403);
+
+    await request(serverApp.app)
+      .post('/api/rooms')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ visibility: 'public' })
+      .expect(403);
+
+    const regSock = await connectTestSocket(baseUrl, token);
+    const pubQuickFail = await new Promise<{ ok: boolean; code?: string }>((resolve) => {
+      regSock.emit('matchmaking:join', (ack) => resolve(ack));
+    });
+    expect(pubQuickFail.ok).toBe(false);
+    expect(pubQuickFail.code).toBe('FORBIDDEN');
+
+    const privCreate = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
+      regSock.emit('room:create', { visibility: 'private' }, (ack) => resolve(ack));
+    });
+    expect(privCreate.ok).toBe(true);
+    expect(privCreate.room?.visibility).toBe('private');
+    regSock.emit('room:leave', () => {});
+    regSock.disconnect();
 
     // Update both mascot colors independently (AC-17)
     const custom = await request(serverApp.app)
@@ -217,11 +255,11 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
       }),
     );
 
-    // Create room with player 1
+    // Create private room with player 1
     const createRes = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
       sockets[0].emit(
         'room:create',
-        { visibility: 'public', settings: { lobbyCountdownSec: 3, matchDurationSec: 60 } },
+        { visibility: 'private', settings: { lobbyCountdownSec: 3, matchDurationSec: 60 } },
         (ack) => resolve(ack),
       );
     });
@@ -285,4 +323,108 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     serverApp.matchManager.cleanupMatch(roomCode);
     for (const s of sockets) s.disconnect();
   }, 20000);
+
+  it('keeps public guest rooms perpetual with mid-match drop-in and 10s auto-restart after BARF wins', async () => {
+    const g1 = await request(serverApp.app).post('/api/auth/guest').send({ username: 'GuestOne' }).expect(201);
+    const g2 = await request(serverApp.app).post('/api/auth/guest').send({ username: 'GuestTwo' }).expect(201);
+    const g3 = await request(serverApp.app).post('/api/auth/guest').send({ username: 'DropInGuest' }).expect(201);
+
+    const s1 = await connectTestSocket(baseUrl, g1.body.token);
+    const s2 = await connectTestSocket(baseUrl, g2.body.token);
+
+    const pub1 = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
+      s1.emit('matchmaking:join', (ack) => resolve(ack));
+    });
+    expect(pub1.ok).toBe(true);
+    expect(pub1.room?.visibility).toBe('public');
+    const pubRoomCode = pub1.room!.roomCode;
+
+    // 2nd guest joins -> arms 10s public auto-start automatically
+    const armed10s = new Promise<RoomInfo>((resolve) => {
+      const onUpd = (r: RoomInfo) => {
+        if (r.roomCode === pubRoomCode && r.autoStartAt) {
+          s1.off('room:update', onUpd);
+          resolve(r);
+        }
+      };
+      s1.on('room:update', onUpd);
+    });
+    const pub2 = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
+      s2.emit('matchmaking:join', (ack) => resolve(ack));
+    });
+    expect(pub2.ok).toBe(true);
+    expect(pub2.room?.roomCode).toBe(pubRoomCode);
+
+    const armedRoom = await armed10s;
+    expect(armedRoom.autoStartAt).toBeLessThanOrEqual(Date.now() + 11_000);
+
+    // Start the public match now
+    const startSnapPromise = new Promise<GameStateSnapshot>((resolve) => {
+      s1.once('game:start', (snap) => resolve(snap));
+    });
+    await new Promise<{ ok: boolean }>((resolve) => {
+      s1.emit('room:start', (ack) => resolve(ack));
+    });
+    const startSnap = await startSnapPromise;
+    expect(startSnap.players).toHaveLength(2);
+
+    // 3rd guest drops in WHILE the match is live -> receives game:start directly
+    const s3 = await connectTestSocket(baseUrl, g3.body.token);
+    const dropInSnapPromise = new Promise<GameStateSnapshot>((resolve) => {
+      s3.once('game:start', (snap) => resolve(snap));
+    });
+    const pub3 = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
+      s3.emit('matchmaking:join', (ack) => resolve(ack));
+    });
+    expect(pub3.ok).toBe(true);
+    expect(pub3.room?.roomCode).toBe(pubRoomCode);
+    const dropInSnap = await dropInSnapPromise;
+    expect(dropInSnap.players).toHaveLength(3);
+
+    // Trigger BARF chasers win by moving chasers onto all active runners in live simulation
+    const activeMatch = serverApp.matchManager.getActiveMatch(pubRoomCode)!;
+    const chaser = Array.from(activeMatch.players.values()).find((p) => p.team === 'barf')!;
+    const runners = Array.from(activeMatch.players.values()).filter((p) => p.team === 'pani');
+    const gameEndPromise = new Promise<{ winningTeam: string; reason: string }>((resolve) => {
+      s1.once('game:end', (res) => resolve(res));
+    });
+    const restartArmedPromise = new Promise<RoomInfo>((resolve) => {
+      const onUpd = (r: RoomInfo) => {
+        if (r.roomCode === pubRoomCode && r.status === 'finished' && r.autoStartAt) {
+          s1.off('room:update', onUpd);
+          resolve(r);
+        }
+      };
+      s1.on('room:update', onUpd);
+    });
+    for (const r of runners) {
+      r.rescueImmunityUntil = 0;
+      r.x = chaser.x;
+      r.y = chaser.y;
+    }
+
+    const ended = await gameEndPromise;
+    expect(ended.winningTeam).toBe('barf');
+    expect(ended.reason).toBe('all_runners_frozen');
+
+    const postMatchRoom = await restartArmedPromise;
+    expect(postMatchRoom.autoStartAt).toBeGreaterThan(Date.now());
+    expect(postMatchRoom.autoStartAt).toBeLessThanOrEqual(Date.now() + 11_000);
+
+    // Emptying the public room keeps it alive forever as an open public lobby
+    await new Promise<void>((resolve) => s1.emit('room:leave', () => resolve()));
+    await new Promise<void>((resolve) => s2.emit('room:leave', () => resolve()));
+    await new Promise<void>((resolve) => s3.emit('room:leave', () => resolve()));
+
+    const publicRoomsRes = await request(serverApp.app)
+      .get('/api/rooms')
+      .set('Authorization', `Bearer ${g1.body.token}`)
+      .expect(200);
+    expect(publicRoomsRes.body.rooms.some((r: { roomCode: string }) => r.roomCode === pubRoomCode)).toBe(true);
+
+    serverApp.matchManager.cleanupMatch(pubRoomCode);
+    s1.disconnect();
+    s2.disconnect();
+    s3.disconnect();
+  }, 15000);
 });

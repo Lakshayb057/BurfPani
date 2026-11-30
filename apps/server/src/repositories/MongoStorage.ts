@@ -83,13 +83,22 @@ export class MongoStorage implements IStorageRepository {
       if (existingEmail) throw new Error('EMAIL_EXISTS');
     }
 
-    const doc = await UserModel.create({
-      username: input.username,
-      email: input.email ? input.email.toLowerCase() : undefined,
-      passwordHash: input.passwordHash,
-      customization: { ...DEFAULT_CUSTOMIZATION },
-    });
-    return mapUserDoc(doc);
+    try {
+      const doc = await UserModel.create({
+        username: input.username,
+        email: input.email ? input.email.toLowerCase() : undefined,
+        passwordHash: input.passwordHash,
+        customization: { ...DEFAULT_CUSTOMIZATION },
+      });
+      return mapUserDoc(doc);
+    } catch (err: unknown) {
+      const mongoErr = err as { code?: number; keyPattern?: Record<string, unknown> };
+      if (mongoErr?.code === 11000) {
+        if (mongoErr.keyPattern?.email) throw new Error('EMAIL_EXISTS');
+        throw new Error('USERNAME_EXISTS');
+      }
+      throw err;
+    }
   }
 
   async findUserById(id: string): Promise<StoredUserRecord | null> {
