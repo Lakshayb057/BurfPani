@@ -1,0 +1,117 @@
+.barf-pani-home {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100vh;
+  height: 100svh;
+  min-height: 480px;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(circle at 50% 35%, #60c8ff 0%, #2856a6 58%, #14245c 100%);
+}
+
+.barf-pani-home__stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.barf-pani-home__artwork {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  user-select: none;
+  pointer-events: none;
+}
+
+.barf-pani-home__actions {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Transparent hit areas align with the two button illustrations in the art. */
+.barf-pani-home__hit-area {
+  position: absolute;
+  left: 31.5%;
+  width: 37%;
+  height: 14.5%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  transition: box-shadow 160ms ease, transform 160ms ease, background-color 160ms ease;
+}
+
+.barf-pani-home__hit-area--guest {
+  top: 51.1%;
+}
+
+.barf-pani-home__hit-area--login {
+  top: 67.8%;
+}
+
+.barf-pani-home__hit-area:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 0 28px rgba(255, 255, 255, 0.35);
+  transform: scale(1.02);
+}
+
+.barf-pani-home__hit-area:active {
+  transform: scale(0.98);
+}
+
+.barf-pani-home__hit-area:focus-visible {
+  outline: 4px solid #ffffff;
+  outline-offset: 4px;
+  box-shadow: 0 0 0 8px rgb(24 73 190 / 75%);
+}
+
+@media (max-width: 700px) {
+  .barf-pani-home {
+    min-height: 420px;
+  }
+
+  /* Keep the full 16:9 arena artwork uncropped on portrait mobile while aligning buttons */
+  .barf-pani-home__stage {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+
+  .barf-pani-home__artwork {
+    object-fit: contain;
+  }
+
+  .barf-pani-home__hit-area {
+    left: 31.5%;
+    width: 37%;
+    height: 14.5%;
+    min-height: 28px;
+  }
+
+  .barf-pani-home__hit-area--guest {
+    top: 51.1%;
+  }
+
+  .barf-pani-home__hit-area--login {
+    top: 67.8%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barf-pani-home__hit-area {
+    transition: none;
+  }
+}

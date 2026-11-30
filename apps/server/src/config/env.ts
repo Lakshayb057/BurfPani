@@ -1,0 +1,26 @@
+import dotenv from 'dotenv';
+import { z } from 'zod';
+
+dotenv.config({ path: '../../.env' });
+dotenv.config();
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(4000),
+  CORS_ORIGIN: z.string().default('http://localhost:5173'),
+  JWT_SECRET: z.string().min(8).default('dev-barf-pani-super-secret-change-in-production'),
+  STORAGE_MODE: z.enum(['memory', 'database']).default('memory'),
+  MONGO_URI: z.string().default('mongodb://localhost:27017/barf_pani'),
+  REDIS_URL: z.string().optional(),
+  MATCH_DURATION_SEC: z.coerce.number().int().positive().default(180),
+  LOBBY_COUNTDOWN_SEC: z.coerce.number().int().positive().default(5),
+  MAX_PLAYERS_PER_ROOM: z.coerce.number().int().min(4).max(16).default(16),
+  MIN_PLAYERS_PER_ROOM: z.coerce.number().int().min(2).max(16).default(4),
+  CHASER_RATIO: z.coerce.number().min(0.1).max(0.5).default(0.3),
+  RECONNECT_GRACE_SEC: z.coerce.number().int().positive().default(20),
+  MOVE_SPEED: z.coerce.number().positive().default(200),
+  TICK_RATE: z.coerce.number().int().min(10).max(60).default(30),
+  SNAPSHOT_RATE: z.coerce.number().int().min(10).max(30).default(20),
+});
+
+export const env = envSchema.parse(process.env);

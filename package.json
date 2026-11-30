@@ -1,0 +1,26 @@
+{
+  "name": "barf-pani-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BARF-PANI Real-Time Multiplayer 2D Arena Game",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:server": "npm --workspace=@barf-pani/server run dev",
+    "dev:client": "npm --workspace=@barf-pani/client run dev",
+    "build": "npm --workspace=@barf-pani/shared run build && npm --workspace=@barf-pani/server run build && npm --workspace=@barf-pani/client run build",
+    "start": "npm --workspace=@barf-pani/server run start",
+    "test": "npm --workspace=@barf-pani/shared run test && npm --workspace=@barf-pani/server run test && npm --workspace=@barf-pani/client run test",
+    "typecheck": "npm --workspace=@barf-pani/shared run typecheck && npm --workspace=@barf-pani/server run typecheck && npm --workspace=@barf-pani/client run typecheck"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  }
+}

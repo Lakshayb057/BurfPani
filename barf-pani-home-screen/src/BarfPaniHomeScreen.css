@@ -1,0 +1,137 @@
+:root {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-width: 320px;
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: #14245c;
+}
+
+.barf-pani-home {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: 100svh;
+  min-height: 480px;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(circle at 50% 35%, #60c8ff 0%, #2856a6 58%, #14245c 100%);
+}
+
+.barf-pani-home__artwork {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  user-select: none;
+  pointer-events: none;
+}
+
+.barf-pani-home__actions {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Transparent hit areas align with the two button illustrations in the art. */
+.barf-pani-home__hit-area {
+  position: absolute;
+  left: 31.5%;
+  width: 37%;
+  height: 14.5%;
+  min-height: 52px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  transition: filter 160ms ease, transform 160ms ease;
+}
+
+.barf-pani-home__hit-area--guest {
+  top: 51.1%;
+}
+
+.barf-pani-home__hit-area--login {
+  top: 67.8%;
+}
+
+.barf-pani-home__hit-area:hover {
+  filter: brightness(1.12);
+  transform: scale(1.025);
+}
+
+.barf-pani-home__hit-area:active {
+  transform: scale(0.98);
+}
+
+.barf-pani-home__hit-area:focus-visible {
+  outline: 4px solid #ffffff;
+  outline-offset: 4px;
+  box-shadow: 0 0 0 8px rgb(24 73 190 / 75%);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 700px) {
+  .barf-pani-home {
+    min-height: 420px;
+  }
+
+  /* On portrait screens the artwork is cropped at the sides, not vertically,
+     keeping the button rows at the same vertical positions. */
+  .barf-pani-home__artwork {
+    object-fit: cover;
+    object-position: center center;
+  }
+
+  .barf-pani-home__hit-area {
+    left: 14%;
+    width: 72%;
+    height: 14.5%;
+    min-height: 48px;
+  }
+
+  .barf-pani-home__hit-area--guest {
+    top: 51.1%;
+  }
+
+  .barf-pani-home__hit-area--login {
+    top: 67.8%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .barf-pani-home__hit-area {
+    transition: none;
+  }
+}

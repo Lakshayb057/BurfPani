@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: barf-pani
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: STORAGE_MODE
+        value: database
+      - key: CORS_ORIGIN
+        value: "*"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGO_URI
+        sync: false
+      - key: MATCH_DURATION_SEC
+        value: "180"
+      - key: LOBBY_COUNTDOWN_SEC
+        value: "5"
+      - key: MIN_PLAYERS_PER_ROOM
+        value: "4"
+      - key: MAX_PLAYERS_PER_ROOM
+        value: "16"

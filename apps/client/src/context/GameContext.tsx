@@ -1,0 +1,442 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react';
+import type {
+  ChaserLeaderboardEntry,
+  GameStateSnapshot,
+  MapId,
+  MascotCustomization,
+  MatchResultsPayload,
+  RoomInfo,
+  RoomSettings,
+  RoomVisibility,
+  Team,
+  UserProfile,
+} from '@barf-pani/shared';
+import { audioManager } from '../game/AudioManager';
+import {
+  apiClient,
+  getLocalCustomization,
+  getStoredToken,
+  setLocalCustomization,
+  setStoredToken,
+} from '../services/apiClient';
+import {
+  connectSocket,
+  disconnectSocket,
+  getSocket,
+  type TypedGameSocket,
+} from '../services/socketClient';
+
+export type ScreenId =
+  | 'loading'
+  | 'welcome'
+  | 'auth'
+  | 'guest'
+  | 'menu'
+  | 'profile'
+  | 'customize'
+  | 'matchmaking'
+  | 'create-room'
+  | 'join-room'
+  | 'lobby'
+  | 'arena'
+  | 'results'
+  | 'history'
+  | 'leaderboard';
+
+export interface FeedItem {
+  id: string;
+  text: string;
+  kind: 'freeze' | 'rescue' | 'info';
+}
+
+export interface CountdownState {
+  roomCode: string;
+  secondsRemaining: number;
+  mapId: MapId;
+  myTeam: Team;
+}
+
+interface GameContextValue {
+  screen: ScreenId;
+  setScreen: (s: ScreenId) => void;
+  user: UserProfile | null;
+  room: RoomInfo | null;
+  snapshot: GameStateSnapshot | null;
+  countdown: CountdownState | null;
+  chaserLeaderboard: ChaserLeaderboardEntry[];
+  results: MatchResultsPayload | null;
+  feed: FeedItem[];
+  socketConnected: boolean;
+  bannerError: string | null;
+  clearError: () => void;
+  login: (usernameOrEmail: string, password: string) => Promise<void>;
+  register: (username: string, email: string | undefined, password: string) => Promise<void>;
+  enterAsGuest: (username: string) => Promise<void>;
+  logout: () => Promise<void>;
+  updateCustomization: (patch: Partial<MascotCustomization>) => Promise<void>;
+  refreshProfile: () => Promise<void>;
+  createRoom: (visibility: RoomVisibility, settings?: Partial<RoomSettings>) => Promise<void>;
+  joinRoom: (code: string) => Promise<void>;
+  findPublicMatch: () => Promise<void>;
+  leaveRoom: () => void;
+  toggleReady: (ready: boolean) => void;
+  updateRoomSettings: (visibility: RoomVisibility | undefined, settings: Partial<RoomSettings>) => Promise<void>;
+  startMatch: () => Promise<void>;
+  lastFreezeEvent: { x: number; y: number; ts: number } | null;
+  lastRescueEvent: { x: number; y: number; ts: number } | null;
+}
+
+const GameContext = createContext<GameContextValue | null>(null);
+
+export function GameProvider({ children }: { children: ReactNode }) {
+  const [screen, setScreen] = useState<ScreenId>('loading');
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [room, setRoom] = useState<RoomInfo | null>(null);
+  const [snapshot, setSnapshot] = useState<GameStateSnapshot | null>(null);
+  const [countdown, setCountdown] = useState<CountdownState | null>(null);
+  const [chaserLeaderboard, setChaserLeaderboard] = useState<ChaserLeaderboardEntry[]>([]);
+  const [results, setResults] = useState<MatchResultsPayload | null>(null);
+  const [feed, setFeed] = useState<FeedItem[]>([]);
+  const [socketConnected, setSocketConnected] = useState(false);
+  const [bannerError, setBannerError] = useState<string | null>(null);
+  const [lastFreezeEvent, setLastFreezeEvent] = useState<{ x: number; y: number; ts: number } | null>(null);
+  const [lastRescueEvent, setLastRescueEvent] = useState<{ x: number; y: number; ts: number } | null>(null);
+
+  const pushFeed = useCallback((text: string, kind: FeedItem['kind']) => {
+    const id = `${Date.now()}_${Math.random()}`;
+    setFeed((prev) => [{ id, text, kind }, ...prev].slice(0, 6));
+  }, []);
+
+  const attachSocketListeners = useCallback(
+    (sock: TypedGameSocket, currentUser: UserProfile) => {
+      sock.on('connect', () => setSocketConnected(true));
+      sock.on('disconnect', () => setSocketConnected(false));
+
+      sock.on('room:created', (r) => {
+        setRoom(r);
+        setScreen('lobby');
+      });
+
+      sock.on('room:joined', (r) => {
+        setRoom(r);
+        setScreen('lobby');
+      });
+
+      sock.on('room:update', (r) => {
+        setRoom(r);
+      });
+
+      sock.on('room:error', (err) => {
+        setBannerError(err.message);
+      });
+
+      sock.on('game:countdown', (payload) => {
+        const mine = payload.assignments.find((a) => a.userId === currentUser.id);
+        setCountdown({
+          roomCode: payload.roomCode,
+          secondsRemaining: payload.secondsRemaining,
+          mapId: payload.mapId,
+          myTeam: mine?.team ?? 'pani',
+        });
+        audioManager.playCountdownTick(payload.secondsRemaining <= 1);
+      });
+
+      sock.on('game:start', (initialSnap) => {
+        setCountdown(null);
+        setResults(null);
+        setFeed([]);
+        setSnapshot(initialSnap);
+        setScreen('arena');
+        audioManager.startAmbientLoop();
+      });
+
+      sock.on('game:state', (snap) => {
+        setSnapshot(snap);
+        if (snap.status === 'playing') {
+          setScreen((prev) => (prev === 'menu' || prev === 'lobby' || prev === 'loading' ? 'arena' : prev));
+        }
+      });
+
+      sock.on('game:timer', ({ remainingSec }) => {
+        setSnapshot((prev) => (prev ? { ...prev, remainingSec } : prev));
+      });
+
+      sock.on('game:leaderboard', (entries) => {
+        setChaserLeaderboard(entries);
+      });
+
+      sock.on('player:frozen', (evt) => {
+        audioManager.playFreeze();
+        pushFeed(`❄ ${evt.chaserName} froze ${evt.runnerName}!`, 'freeze');
+        setSnapshot((prev) => {
+          const target = prev?.players.find((p) => p.userId === evt.runnerId);
+          if (target) setLastFreezeEvent({ x: target.x, y: target.y, ts: Date.now() });
+          return prev;
+        });
+      });
+
+      sock.on('player:rescued', (evt) => {
+        audioManager.playRescue();
+        pushFeed(`💧 ${evt.rescuerName} rescued ${evt.runnerName}!`, 'rescue');
+        setSnapshot((prev) => {
+          const target = prev?.players.find((p) => p.userId === evt.runnerId);
+          if (target) setLastRescueEvent({ x: target.x, y: target.y, ts: Date.now() });
+          return prev;
+        });
+      });
+
+      sock.on('player:disconnected', (evt) => {
+        pushFeed(`⚠ ${evt.username} disconnected (${evt.gracePeriodSec}s grace)`, 'info');
+      });
+
+      sock.on('player:reconnected', (evt) => {
+        pushFeed(`✅ ${evt.username} reconnected!`, 'info');
+      });
+
+      sock.on('game:results', (res) => {
+        audioManager.stopAmbientLoop();
+        const myResult = res.players.find((p) => p.userId === currentUser.id);
+        if (myResult?.isWinner) {
+          audioManager.playVictory();
+        } else {
+          audioManager.playDefeat();
+        }
+        setResults(res);
+        setScreen('results');
+      });
+    },
+    [pushFeed],
+  );
+
+  const initializeSession = useCallback(
+    async (token: string, nextUser: UserProfile) => {
+      setStoredToken(token);
+      let hydrated = nextUser;
+      if (nextUser.isGuest) {
+        const localCust = getLocalCustomization();
+        if (localCust) {
+          hydrated = { ...nextUser, customization: localCust };
+        }
+      }
+      setUser(hydrated);
+      const sock = connectSocket(token);
+      attachSocketListeners(sock, hydrated);
+      if (hydrated.isGuest) {
+        sock.emit('player:customize', hydrated.customization);
+      }
+      setScreen('menu');
+    },
+    [attachSocketListeners],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const bootstrap = async () => {
+      const minSplashDelay = new Promise<void>((resolve) => setTimeout(resolve, 1500));
+      const token = getStoredToken();
+      if (!token) {
+        await minSplashDelay;
+        if (!cancelled) setScreen('welcome');
+        return;
+      }
+      try {
+        const [{ user: fetched }] = await Promise.all([apiClient.me(), minSplashDelay]);
+        if (!cancelled) {
+          await initializeSession(token, fetched);
+        }
+      } catch {
+        await minSplashDelay;
+        setStoredToken(null);
+        if (!cancelled) setScreen('welcome');
+      }
+    };
+    void bootstrap();
+    return () => {
+      cancelled = true;
+      disconnectSocket();
+      audioManager.stopAmbientLoop();
+    };
+  }, [initializeSession]);
+
+  const login = async (usernameOrEmail: string, password: string) => {
+    const res = await apiClient.login({ usernameOrEmail, password });
+    await initializeSession(res.token, res.user);
+  };
+
+  const register = async (username: string, email: string | undefined, password: string) => {
+    const res = await apiClient.register({ username, email, password });
+    await initializeSession(res.token, res.user);
+  };
+
+  const enterAsGuest = async (username: string) => {
+    const res = await apiClient.guest(username);
+    await initializeSession(res.token, res.user);
+  };
+
+  const logout = async () => {
+    await apiClient.logout().catch(() => {});
+    disconnectSocket();
+    audioManager.stopAmbientLoop();
+    setStoredToken(null);
+    setUser(null);
+    setRoom(null);
+    setSnapshot(null);
+    setResults(null);
+    setScreen('welcome');
+  };
+
+  const updateCustomization = async (patch: Partial<MascotCustomization>) => {
+    const { user: updated } = await apiClient.updateCustomization(patch);
+    setUser(updated);
+    if (updated.isGuest) {
+      setLocalCustomization(updated.customization);
+    }
+    getSocket()?.emit('player:customize', updated.customization);
+  };
+
+  const refreshProfile = async () => {
+    const { user: updated } = await apiClient.me();
+    setUser(updated);
+  };
+
+  const createRoom = (visibility: RoomVisibility, settings?: Partial<RoomSettings>) =>
+    new Promise<void>((resolve, reject) => {
+      const sock = getSocket();
+      if (!sock) return reject(new Error('Not connected to server'));
+      sock.emit('room:create', { visibility, settings }, (ack) => {
+        if (ack.ok) {
+          setRoom(ack.room);
+          setScreen('lobby');
+          resolve();
+        } else {
+          setBannerError(ack.error);
+          reject(new Error(ack.error));
+        }
+      });
+    });
+
+  const joinRoom = (code: string) =>
+    new Promise<void>((resolve, reject) => {
+      const sock = getSocket();
+      if (!sock) return reject(new Error('Not connected to server'));
+      sock.emit('room:join', { roomCode: code.trim().toUpperCase() }, (ack) => {
+        if (ack.ok) {
+          setRoom(ack.room);
+          setScreen('lobby');
+          resolve();
+        } else {
+          setBannerError(ack.error);
+          reject(new Error(ack.error));
+        }
+      });
+    });
+
+  const findPublicMatch = () =>
+    new Promise<void>((resolve, reject) => {
+      const sock = getSocket();
+      if (!sock) return reject(new Error('Not connected to server'));
+      sock.emit('matchmaking:join', (ack) => {
+        if (ack.ok) {
+          setRoom(ack.room);
+          setScreen('lobby');
+          resolve();
+        } else {
+          setBannerError(ack.error);
+          reject(new Error(ack.error));
+        }
+      });
+    });
+
+  const leaveRoom = () => {
+    audioManager.stopAmbientLoop();
+    getSocket()?.emit('room:leave', () => {});
+    setRoom(null);
+    setSnapshot(null);
+    setCountdown(null);
+    setScreen('menu');
+  };
+
+  const toggleReady = (ready: boolean) => {
+    getSocket()?.emit('room:ready', { isReady: ready });
+  };
+
+  const updateRoomSettings = (
+    visibility: RoomVisibility | undefined,
+    settings: Partial<RoomSettings>,
+  ) =>
+    new Promise<void>((resolve, reject) => {
+      const sock = getSocket();
+      if (!sock) return reject(new Error('Not connected'));
+      sock.emit('room:update_settings', { visibility, settings }, (ack) => {
+        if (ack.ok) {
+          setRoom(ack.room);
+          resolve();
+        } else {
+          setBannerError(ack.error);
+          reject(new Error(ack.error));
+        }
+      });
+    });
+
+  const startMatch = () =>
+    new Promise<void>((resolve, reject) => {
+      const sock = getSocket();
+      if (!sock) return reject(new Error('Not connected'));
+      sock.emit('room:start', (ack) => {
+        if (ack.ok) resolve();
+        else {
+          setBannerError(ack.error);
+          reject(new Error(ack.error));
+        }
+      });
+    });
+
+  return (
+    <GameContext.Provider
+      value={{
+        screen,
+        setScreen,
+        user,
+        room,
+        snapshot,
+        countdown,
+        chaserLeaderboard,
+        results,
+        feed,
+        socketConnected,
+        bannerError,
+        clearError: () => setBannerError(null),
+        login,
+        register,
+        enterAsGuest,
+        logout,
+        updateCustomization,
+        refreshProfile,
+        createRoom,
+        joinRoom,
+        findPublicMatch,
+        leaveRoom,
+        toggleReady,
+        updateRoomSettings,
+        startMatch,
+        lastFreezeEvent,
+        lastRescueEvent,
+      }}
+    >
+      {children}
+    </GameContext.Provider>
+  );
+}
+
+export function useGame(): GameContextValue {
+  const ctx = useContext(GameContext);
+  if (!ctx) throw new Error('useGame must be used inside GameProvider');
+  return ctx;
+}

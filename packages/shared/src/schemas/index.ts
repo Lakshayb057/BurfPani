@@ -1,0 +1,113 @@
+import { z } from 'zod';
+import { GAME_CONFIG_DEFAULTS } from '../simulation/config.js';
+
+export const mascotColorSchema = z.enum([
+  'blue',
+  'red',
+  'green',
+  'yellow',
+  'purple',
+  'pink',
+  'orange',
+  'cyan',
+]);
+
+export const mapIdOrRandomSchema = z.enum([
+  'mohalla_playground',
+  'city_street',
+  'jungle_safari',
+  'fun_park',
+  'ice_valley',
+  'random',
+]);
+
+export const registerSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(3, 'Username must be at least 3 characters')
+    .max(20, 'Username must be at most 20 characters')
+    .regex(/^[a-zA-Z0-9_]+$/, 'Username may only contain letters, numbers, and underscores'),
+  email: z.string().trim().email('Invalid email address').optional().or(z.literal('')),
+  password: z.string().min(6, 'Password must be at least 6 characters').max(128),
+});
+
+export const loginSchema = z.object({
+  usernameOrEmail: z.string().trim().min(1, 'Username or email is required'),
+  password: z.string().min(1, 'Password is required'),
+});
+
+export const guestAuthSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(2, 'Display name must be at least 2 characters')
+    .max(20, 'Display name must be at most 20 characters')
+    .regex(/^[a-zA-Z0-9_ ]+$/, 'Display name may only contain letters, numbers, spaces, and _'),
+});
+
+export const updateProfileSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(3)
+    .max(20)
+    .regex(/^[a-zA-Z0-9_]+$/)
+    .optional(),
+  avatar: z.string().max(64).optional(),
+});
+
+export const customizationSchema = z.object({
+  barfColor: mascotColorSchema.optional(),
+  paniColor: mascotColorSchema.optional(),
+});
+
+export const roomSettingsPartialSchema = z.object({
+  matchDurationSec: z
+    .number()
+    .int()
+    .min(60)
+    .max(600)
+    .optional(),
+  lobbyCountdownSec: z.number().int().min(3).max(15).optional(),
+  maxPlayers: z
+    .number()
+    .int()
+    .min(GAME_CONFIG_DEFAULTS.MIN_PLAYERS)
+    .max(GAME_CONFIG_DEFAULTS.MAX_PLAYERS)
+    .optional(),
+  minPlayers: z
+    .number()
+    .int()
+    .min(GAME_CONFIG_DEFAULTS.MIN_PLAYERS)
+    .max(GAME_CONFIG_DEFAULTS.MAX_PLAYERS)
+    .optional(),
+  chaserRatio: z.number().min(0.15).max(0.5).optional(),
+  mapId: mapIdOrRandomSchema.optional(),
+});
+
+export const roomCreateSchema = z.object({
+  visibility: z.enum(['public', 'private']).default('private'),
+  settings: roomSettingsPartialSchema.optional(),
+});
+
+export const roomJoinSchema = z.object({
+  roomCode: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{6}$/, 'Room code must be 6 alphanumeric characters'),
+});
+
+export const roomUpdateSettingsSchema = z.object({
+  visibility: z.enum(['public', 'private']).optional(),
+  settings: roomSettingsPartialSchema,
+});
+
+export const playerInputSchema = z.object({
+  seq: z.number().int().nonnegative(),
+  dx: z.number().finite().min(-1.5).max(1.5),
+  dy: z.number().finite().min(-1.5).max(1.5),
+  dtMs: z.number().finite().min(0).max(200),
+  clientTime: z.number().finite(),
+});
