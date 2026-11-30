@@ -579,25 +579,6 @@ export function RoomLobbyScreen() {
                     </button>
                   )}
                 </div>
-                <div className="mt-1.5 font-black text-white">
-                  {room.settings.mapId === 'random'
-                    ? 'Random Ground (Any of 5 Arenas)'
-                    : MAPS[room.settings.mapId].name}
-                </div>
-
-                {room.settings.mapId === 'random' ? (
-                  <div className="mt-2.5 grid grid-cols-5 gap-1.5">
-                    {MAP_LIST.map((m) => (
-                      <div key={m.id} title={m.name}>
-                        <GroundThumbnail map={m} className="h-10 w-full" />
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="mt-2.5">
-                    <GroundThumbnail map={MAPS[room.settings.mapId]} className="h-28 w-full" />
-                  </div>
-                )}
 
                 <div className="mt-3 grid grid-cols-2 gap-2">
                   {isHost && (
@@ -670,23 +651,15 @@ export function RoomLobbyScreen() {
                   )}
                 </div>
               </div>
-
-              <div className="glass-subcard rounded-2xl p-3.5 text-xs leading-relaxed text-slate-200">
-                Teams auto-assign at countdown: ~30% ❄ BARF chasers vs ~70% 💧 PANI runners.
-              </div>
             </div>
 
             <div className="mt-6 space-y-3">
               {/* Auto-start / Readiness status */}
-              {!hasEnoughPlayers ? (
-                <div className="glass-subcard rounded-2xl px-3.5 py-2.5 text-center text-xs font-bold text-slate-200">
-                  Need {room.settings.minPlayers - room.players.length} more player(s) to join before start
-                </div>
-              ) : !allReady ? (
+              {hasEnoughPlayers && !allReady ? (
                 <div className="glass-subcard rounded-2xl border-amber-300/35 bg-amber-500/15 px-3.5 py-2.5 text-center text-xs font-bold text-amber-200">
                   Waiting for {waitingPlayers.length} player(s) to click Ready — match cannot start while anyone is Waiting
                 </div>
-              ) : (
+              ) : hasEnoughPlayers ? (
                 <div className="glass-subcard overflow-hidden rounded-2xl border-emerald-300/45 bg-emerald-500/15 px-3.5 py-2.5 text-center">
                   <div className="text-xs font-black text-emerald-200">
                     {room.visibility === 'public'
@@ -705,7 +678,7 @@ export function RoomLobbyScreen() {
                     />
                   </div>
                 </div>
-              )}
+              ) : null}
 
               {!isHost && me && (
                 <button
@@ -728,7 +701,7 @@ export function RoomLobbyScreen() {
                 >
                   <Play className="h-4 w-4 fill-slate-950" />
                   {!hasEnoughPlayers
-                    ? `Need ${room.settings.minPlayers - room.players.length} More Player(s)`
+                    ? 'Start Match'
                     : !allReady
                       ? `Waiting for ${waitingPlayers.length} Player(s) Ready`
                       : starting
