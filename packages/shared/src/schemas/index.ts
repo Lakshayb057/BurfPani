@@ -22,7 +22,6 @@ export const mapIdOrRandomSchema = z.enum([
 ]);
 
 export const USERNAME_ALLOWED_REGEX = /^[a-zA-Z0-9_@.\-!#$%&*]+$/;
-export const USERNAME_SPECIAL_REGEX = /[_@.\-!#$%&*]/;
 
 export const usernameRuleSchema = z
   .string()
@@ -31,11 +30,7 @@ export const usernameRuleSchema = z
   .max(24, 'Username must be at most 24 characters')
   .regex(
     USERNAME_ALLOWED_REGEX,
-    'Username may only contain letters, numbers, and special characters (_ @ . - ! # $ % & *)',
-  )
-  .regex(
-    USERNAME_SPECIAL_REGEX,
-    'Username must include at least one special character (such as _ or @)',
+    'Username may only contain letters, numbers, and optional special characters (_ @ . - ! # $ % & *)',
   );
 
 export const passwordRuleSchema = z

@@ -41,17 +41,19 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     await serverApp.storage.close();
   });
 
-  it('enforces username rules (8+ chars + special char + unique), registers, logs in, and restricts registered users to private Room IDs', async () => {
-    // Reject short username (< 8 chars) and username missing a special character
+  it('enforces unique 8+ char usernames (special char optional), registers, logs in, and restricts registered users to private Room IDs', async () => {
+    // Reject short username (< 8 chars)
     await request(serverApp.app)
       .post('/api/auth/register')
       .send({ username: 'Short_1', email: 'short@example.com', password: 'password123' })
       .expect(400);
 
-    await request(serverApp.app)
+    // Alphanumeric 8+ char username without special characters is allowed cleanly
+    const plainUser = await request(serverApp.app)
       .post('/api/auth/register')
-      .send({ username: 'HeroPlayer1', email: 'nospec@example.com', password: 'password123' })
-      .expect(400);
+      .send({ username: 'HeroPlayer1', email: 'plain@example.com', password: 'password123' })
+      .expect(201);
+    expect(plainUser.body.user.username).toBe('HeroPlayer1');
 
     const reg = await request(serverApp.app)
       .post('/api/auth/register')

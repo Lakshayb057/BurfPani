@@ -309,7 +309,7 @@ export function ProfileScreen() {
                 className="mt-6 space-y-3 border-t border-white/15 pt-6"
               >
                 <label className="block text-xs font-semibold text-slate-100">
-                  Update Username <span className="text-slate-300">(min 8 chars + special char like _ or @)</span>
+                  Update Username <span className="text-slate-300">(unique, min 8 characters)</span>
                 </label>
                 <div className="flex gap-3">
                   <input

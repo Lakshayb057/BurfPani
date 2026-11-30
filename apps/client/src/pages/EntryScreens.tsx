@@ -1,10 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { passwordRuleSchema, usernameRuleSchema } from '@barf-pani/shared';
 import { ArrowLeft } from 'lucide-react';
-import {
-  ArcadeBackdrop,
-  BrandTitle,
-} from '../components/ArcadeDecor';
+import { ArcadeBackdrop } from '../components/ArcadeDecor';
 import BarfPaniHomeScreen from '../components/BarfPaniHomeScreen';
 import { MascotPreview } from '../components/MascotPreview';
 import { useGame } from '../context/GameContext';
@@ -198,28 +195,13 @@ export function AuthScreen() {
   return (
     <ArcadeBackdrop>
       <div className="flex min-h-screen items-center justify-center p-4">
-        <div className="arcade-card grid w-full max-w-3xl overflow-hidden rounded-3xl md:grid-cols-5">
-          {/* Mascot Side Banner */}
-          <div className="flex flex-col items-center justify-between border-b border-white/15 bg-gradient-to-b from-rose-500/20 via-slate-900/25 to-cyan-500/20 p-6 text-center md:col-span-2 md:border-r md:border-b-0">
-            <BrandTitle size="sm" />
-            <div className="my-4 flex items-center justify-center gap-2">
-              <MascotPreview mascot="barf" color="red" state="victory" size={88} />
-              <MascotPreview mascot="pani" color="blue" state="running" size={88} facing="left" />
-            </div>
-            <p className="text-xs leading-relaxed text-slate-200/90">
-              Save your custom mascot colors, track match history, and climb the global
-              leaderboard!
-            </p>
-          </div>
-
-          {/* Form */}
-          <div className="p-6 sm:p-8 md:col-span-3">
-            <button
-              onClick={() => setScreen('welcome')}
-              className="glass-btn mb-4 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold text-white transition"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" /> Back
-            </button>
+        <div className="arcade-card w-full max-w-md overflow-hidden rounded-3xl p-6 sm:p-8">
+          <button
+            onClick={() => setScreen('welcome')}
+            className="glass-btn mb-4 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold text-white transition"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Back
+          </button>
 
             <div className="glass-subcard mb-6 flex rounded-xl p-1">
               <button
@@ -266,15 +248,14 @@ export function AuthScreen() {
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder={
                       mode === 'register'
-                        ? 'Min 8 chars, include _ @ . - !'
-                        : 'player_one@1 or email'
+                        ? 'Min 8 characters (unique username)'
+                        : 'playerone or email'
                     }
                     className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
                   />
                   {mode === 'register' && (
                     <p className="mt-1 text-[11px] text-cyan-200/80">
-                      Must be unique, at least 8 characters, and contain a special character (e.g.{' '}
-                      <code>_</code>, <code>@</code>, <code>.</code>, <code>-</code>, <code>!</code>).
+                      Must be unique and at least 8 characters (special characters optional).
                     </p>
                   )}
                 </div>
@@ -420,7 +401,6 @@ export function AuthScreen() {
                 </div>
               )}
             </form>
-          </div>
         </div>
       </div>
     </ArcadeBackdrop>
