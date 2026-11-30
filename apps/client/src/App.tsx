@@ -79,10 +79,15 @@ function ScreenRouter() {
 
       {splashExiting && <SplashExitOverlay />}
       <div
+        key={screen}
         className={
           splashExiting
             ? 'animate-splash-next-in relative z-30 min-h-screen'
-            : 'min-h-screen'
+            : screen === 'loading'
+              ? 'min-h-screen'
+              : screen === 'arena'
+                ? 'animate-arena-enter min-h-screen'
+                : 'animate-page-enter min-h-screen'
         }
       >
         {activeScreen}

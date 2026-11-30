@@ -7,6 +7,7 @@
     height: 100%;
     margin: 0;
     padding: 0;
+    background-color: #091326;
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   }
 }
@@ -178,13 +179,76 @@
   will-change: transform, opacity;
 }
 
+@keyframes pageEnterReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.986);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes pageCardRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes arenaEnterZoom {
+  0% {
+    opacity: 0;
+    transform: scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-page-enter {
+  animation: pageEnterReveal 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+.animate-page-enter .arcade-card {
+  animation: pageCardRise 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-page-enter .arcade-card:nth-of-type(2) {
+  animation-delay: 55ms;
+}
+
+.animate-page-enter .arcade-card:nth-of-type(3) {
+  animation-delay: 110ms;
+}
+
+.animate-page-enter .arcade-card:nth-of-type(4) {
+  animation-delay: 165ms;
+}
+
+.animate-arena-enter {
+  animation: arenaEnterZoom 360ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-splash-split-left,
   .animate-splash-split-right,
   .animate-splash-wordmark-up,
   .animate-splash-backdrop-out,
-  .animate-splash-next-in {
-    animation-duration: 200ms;
+  .animate-splash-next-in,
+  .animate-page-enter,
+  .animate-page-enter .arcade-card,
+  .animate-arena-enter {
+    animation-duration: 180ms;
+    animation-delay: 0ms !important;
     transform: none !important;
   }
 }
