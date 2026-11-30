@@ -327,10 +327,17 @@ export function CreatePrivateRoomScreen() {
 }
 
 export function JoinPrivateRoomScreen() {
-  const { setScreen, joinRoom } = useGame();
-  const [code, setCode] = useState('');
+  const { setScreen, joinRoom, pendingRoomCode, clearPendingRoomCode } = useGame();
+  const [code, setCode] = useState(pendingRoomCode ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (pendingRoomCode) {
+      setCode(pendingRoomCode);
+      clearPendingRoomCode();
+    }
+  }, [pendingRoomCode, clearPendingRoomCode]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -396,6 +403,7 @@ export function RoomLobbyScreen() {
     startMatch,
   } = useGame();
   const [copied, setCopied] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [mapModalOpen, setMapModalOpen] = useState(false);
   const [starting, setStarting] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -430,6 +438,13 @@ export function RoomLobbyScreen() {
     setTimeout(() => setCopied(false), 1800);
   };
 
+  const copyInviteLink = async () => {
+    const inviteUrl = `${window.location.origin}/room/${room.roomCode}`;
+    await navigator.clipboard.writeText(inviteUrl).catch(() => {});
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 1800);
+  };
+
   const handleStart = async () => {
     setStarting(true);
     try {
@@ -456,7 +471,7 @@ export function RoomLobbyScreen() {
                 {room.players.length} / {room.settings.maxPlayers} Players Connected
               </span>
             </div>
-            <div className="mt-2 flex items-center gap-3">
+            <div className="mt-2 flex flex-wrap items-center gap-2.5">
               <span className="font-mono text-3xl font-black tracking-widest text-cyan-300">
                 {room.roomCode}
               </span>
@@ -467,6 +482,15 @@ export function RoomLobbyScreen() {
                 {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
                 {copied ? 'Copied!' : 'Copy Code'}
               </button>
+              {room.visibility === 'private' && (
+                <button
+                  onClick={() => void copyInviteLink()}
+                  className="glass-btn flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold text-cyan-200"
+                >
+                  {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedLink ? 'Link Copied!' : 'Copy Link'}
+                </button>
+              )}
             </div>
           </div>
 

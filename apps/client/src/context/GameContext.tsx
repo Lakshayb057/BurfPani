@@ -32,6 +32,7 @@ import {
   getSocket,
   type TypedGameSocket,
 } from '../services/socketClient';
+import { buildScreenUrl, parseRouteFromLocation } from '../utils/appRoutes';
 
 export type ScreenId =
   | 'loading'
@@ -78,6 +79,8 @@ interface GameContextValue {
   clearError: () => void;
   initialResetToken: string | null;
   clearInitialResetToken: () => void;
+  pendingRoomCode: string | null;
+  clearPendingRoomCode: () => void;
   login: (usernameOrEmail: string, password: string) => Promise<void>;
   register: (username: string, email: string | undefined, password: string) => Promise<void>;
   enterAsGuest: (username: string) => Promise<void>;
@@ -110,9 +113,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [socketConnected, setSocketConnected] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [initialResetToken, setInitialResetToken] = useState<string | null>(null);
+  const [pendingRoomCode, setPendingRoomCode] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return parseRouteFromLocation(window.location.pathname).roomCode ?? null;
+  });
   const [lastFreezeEvent, setLastFreezeEvent] = useState<{ x: number; y: number; ts: number } | null>(null);
   const [lastRescueEvent, setLastRescueEvent] = useState<{ x: number; y: number; ts: number } | null>(null);
   const resultsDelayTimerRef = useRef<number | null>(null);
+  const prevSyncedScreenRef = useRef<ScreenId>('loading');
 
   const pushFeed = useCallback((text: string, kind: FeedItem['kind']) => {
     const id = `${Date.now()}_${Math.random()}`;
@@ -232,7 +240,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
   );
 
   const initializeSession = useCallback(
-    async (token: string, nextUser: UserProfile, autoJoinPublic = false) => {
+    async (
+      token: string,
+      nextUser: UserProfile,
+      autoJoinPublic = false,
+      targetScreen: ScreenId = 'menu',
+    ) => {
       setStoredToken(token);
       let hydrated = nextUser;
       if (nextUser.isGuest) {
@@ -273,7 +286,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         });
         return;
       }
-      setScreen('menu');
+      setScreen(targetScreen);
     },
     [attachSocketListeners],
   );
@@ -288,7 +301,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const urlParams = new URLSearchParams(window.location.search);
       const resetParam = urlParams.get('resetToken');
       if (resetParam) {
-        window.history.replaceState({}, document.title, window.location.pathname);
+        window.history.replaceState({}, document.title, '/auth');
         await minSplashDelay;
         if (!cancelled) {
           setInitialResetToken(resetParam);
@@ -297,17 +310,42 @@ export function GameProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      const initialRoute = parseRouteFromLocation(window.location.pathname);
+
       try {
         const [refreshed] = await Promise.all([apiClient.refreshSession(), minSplashDelay]);
         if (!cancelled && refreshed?.token && refreshed.user) {
-          await initializeSession(refreshed.token, refreshed.user);
+          const authScreens: ScreenId[] = [
+            'menu',
+            'profile',
+            'customize',
+            'create-room',
+            'join-room',
+            'matchmaking',
+            'history',
+            'leaderboard',
+          ];
+          const restoreTarget: ScreenId = authScreens.includes(initialRoute.screen)
+            ? initialRoute.screen
+            : 'menu';
+          await initializeSession(refreshed.token, refreshed.user, false, restoreTarget);
         } else if (!cancelled) {
-          setScreen('welcome');
+          if (initialRoute.screen === 'guest' || initialRoute.screen === 'auth') {
+            setScreen(initialRoute.screen);
+          } else {
+            setScreen('welcome');
+          }
         }
       } catch {
         await minSplashDelay;
         setStoredToken(null);
-        if (!cancelled) setScreen('welcome');
+        if (!cancelled) {
+          if (initialRoute.screen === 'guest' || initialRoute.screen === 'auth') {
+            setScreen(initialRoute.screen);
+          } else {
+            setScreen('welcome');
+          }
+        }
       }
     };
     void bootstrap();
@@ -317,6 +355,56 @@ export function GameProvider({ children }: { children: ReactNode }) {
       audioManager.stopAmbientLoop();
     };
   }, [initializeSession]);
+
+  // Synchronize React screen, room code, match ID, and player/guest IDs into browser URL
+  useEffect(() => {
+    if (screen === 'loading') return;
+    const nextUrl = buildScreenUrl(screen, { user, room, snapshot, results });
+    if (!nextUrl) return;
+    const currentUrl = window.location.pathname + window.location.search;
+    if (currentUrl !== nextUrl) {
+      if (prevSyncedScreenRef.current !== screen && prevSyncedScreenRef.current !== 'loading') {
+        window.history.pushState({ screen }, '', nextUrl);
+      } else {
+        window.history.replaceState({ screen }, '', nextUrl);
+      }
+    }
+    prevSyncedScreenRef.current = screen;
+  }, [screen, user, room, snapshot, results]);
+
+  // Handle browser Back/Forward navigation cleanly
+  useEffect(() => {
+    const onPopState = () => {
+      if (screen === 'loading') return;
+      const parsed = parseRouteFromLocation(window.location.pathname);
+      if (!user) {
+        if (parsed.screen === 'guest' || parsed.screen === 'auth' || parsed.screen === 'welcome') {
+          setScreen(parsed.screen);
+        } else {
+          setScreen('welcome');
+        }
+        return;
+      }
+
+      if ((screen === 'lobby' || screen === 'arena') && parsed.screen !== screen) {
+        audioManager.stopAmbientLoop();
+        getSocket()?.emit('room:leave', () => {});
+        setRoom(null);
+        setSnapshot(null);
+        setCountdown(null);
+      }
+
+      if (parsed.screen === 'welcome' || parsed.screen === 'guest' || parsed.screen === 'auth') {
+        setScreen('menu');
+      } else {
+        if (parsed.roomCode) setPendingRoomCode(parsed.roomCode);
+        setScreen(parsed.screen);
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [screen, user]);
 
   // Keep short-lived 15m in-memory JWT fresh seamlessly while user is active
   useEffect(() => {
@@ -491,6 +579,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
         clearError: () => setBannerError(null),
         initialResetToken,
         clearInitialResetToken: () => setInitialResetToken(null),
+        pendingRoomCode,
+        clearPendingRoomCode: () => setPendingRoomCode(null),
         login,
         register,
         enterAsGuest,
