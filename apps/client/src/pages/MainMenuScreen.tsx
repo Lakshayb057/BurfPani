@@ -9,9 +9,6 @@ import {
   Trophy,
   Settings,
   LogOut,
-  Wifi,
-  WifiOff,
-  Sparkles,
 } from 'lucide-react';
 import { ArcadeBackdrop, BrandTitle } from '../components/ArcadeDecor';
 import { MascotPreview } from '../components/MascotPreview';
@@ -19,7 +16,7 @@ import { SettingsModal } from '../components/SettingsModal';
 import { useGame } from '../context/GameContext';
 
 export function MainMenuScreen() {
-  const { user, socketConnected, setScreen, logout, findPublicMatch } = useGame();
+  const { user, setScreen, logout, findPublicMatch } = useGame();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [quickMatching, setQuickMatching] = useState(false);
   const [showcasePose, setShowcasePose] = useState<'action' | 'frozen' | 'victory'>('action');
@@ -44,16 +41,6 @@ export function MainMenuScreen() {
         <header className="arcade-card mb-7 flex flex-wrap items-center justify-between gap-4 rounded-2xl px-5 py-3.5">
           <div className="flex items-center gap-4">
             <BrandTitle size="sm" />
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold ${
-                socketConnected
-                  ? 'border border-emerald-400/30 bg-emerald-500/15 text-emerald-300'
-                  : 'border border-amber-400/30 bg-amber-500/15 text-amber-300'
-              }`}
-            >
-              {socketConnected ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-              {socketConnected ? 'Server Online' : 'Connecting...'}
-            </span>
           </div>
 
           <div className="flex items-center gap-3">
@@ -67,9 +54,11 @@ export function MainMenuScreen() {
               />
               <div className="text-left">
                 <div className="text-sm font-black text-white">{user.username}</div>
-                <div className="text-[11px] font-semibold text-cyan-200">
-                  {user.isGuest ? 'Guest Explorer' : `${user.statistics.totalScore} pts • ${user.statistics.matchesWon} wins`}
-                </div>
+                {!user.isGuest && (
+                  <div className="text-[11px] font-semibold text-cyan-200">
+                    {`${user.statistics.totalScore} pts • ${user.statistics.matchesWon} wins`}
+                  </div>
+                )}
               </div>
             </div>
             <button
@@ -93,14 +82,8 @@ export function MainMenuScreen() {
                   className="group relative flex w-full items-center justify-between overflow-hidden rounded-3xl border border-white/40 bg-gradient-to-r from-cyan-400/90 via-sky-400/85 to-blue-500/90 p-6 text-left text-slate-950 shadow-2xl shadow-cyan-500/25 backdrop-blur-xl transition hover:-translate-y-0.5 hover:brightness-105 disabled:opacity-60"
                 >
                   <div className="relative z-10">
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-950/15 px-3 py-0.5 text-[11px] font-black uppercase tracking-wider text-slate-950">
-                      <Sparkles className="h-3 w-3" /> Guest Perpetual Arena
-                    </div>
-                    <div className="mt-2 text-3xl font-black tracking-tight">
+                    <div className="text-3xl font-black tracking-tight">
                       {quickMatching ? 'Joining Open Arena...' : 'Play Random Public Room'}
-                    </div>
-                    <div className="mt-1 text-sm font-semibold text-slate-900/85">
-                      Drop into a live public match anytime • Endless 10s auto-restarts
                     </div>
                   </div>
 
@@ -280,9 +263,6 @@ export function MainMenuScreen() {
                   ))}
                 </div>
               </div>
-              <p className="mt-1 text-xs text-slate-200/80">
-                Your team role decides which mascot enters the ground.
-              </p>
             </div>
 
             <div className="my-4 grid grid-cols-2 gap-3">
