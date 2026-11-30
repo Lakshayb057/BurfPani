@@ -53,6 +53,9 @@ export interface ActiveMatchState {
   snapshotAccumulatorMs: number;
   lastSecondBroadcast: number;
   reconnectTimers: Map<string, NodeJS.Timeout>;
+  speedBoostTeam: Team | null;
+  speedBoostEndsAt: number;
+  nextSpeedBoostAt: number;
 }
 
 export function getPlayerColorForTeam(player: LobbyPlayer, team: Team): MascotColorId {

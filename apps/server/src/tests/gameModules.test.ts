@@ -116,6 +116,9 @@ describe('GameEngine Core Mechanics (Freeze, Rescue, Scoring, Victory, Reconnect
       snapshotAccumulatorMs: 0,
       lastSecondBroadcast: durationSec,
       reconnectTimers: new Map(),
+      speedBoostTeam: null,
+      speedBoostEndsAt: 0,
+      nextSpeedBoostAt: 99_999_999,
     };
   }
 
@@ -215,5 +218,32 @@ describe('GameEngine Core Mechanics (Freeze, Rescue, Scoring, Victory, Reconnect
     expect(restored?.connected).toBe(true);
     expect(restored?.state).toBe('frozen');
     engine.stopTimers(match);
+  });
+
+  it('activates randomized 5-second 1.2x speed boost for one team at a time', () => {
+    const engine = new GameEngine();
+    const callbacks = makeNoopCallbacks();
+    const chaser = makeMatchPlayer('c1', 'barf', 200, 200);
+    const runner = makeMatchPlayer('r1', 'pani', 1600, 1200);
+    const match = createTestMatch([chaser, runner], 180);
+    match.nextSpeedBoostAt = 15_000;
+
+    // Trigger randomized boost at t = 15_000
+    engine.stepTick(match, 1 / 30, 15_000, callbacks);
+    expect(['barf', 'pani']).toContain(match.speedBoostTeam);
+    expect(match.speedBoostEndsAt).toBe(20_000);
+
+    const snapDuring = engine.buildSnapshot(match, 16_000);
+    expect(snapDuring.speedBoost?.multiplier).toBe(1.2);
+    expect(
+      snapDuring.speedBoost?.barfMultiplier === 1.2
+        ? snapDuring.speedBoost?.paniMultiplier === 1
+        : snapDuring.speedBoost?.paniMultiplier === 1.2 && snapDuring.speedBoost?.barfMultiplier === 1,
+    ).toBe(true);
+
+    // Ends cleanly after 5 seconds and schedules next randomized window
+    engine.stepTick(match, 1 / 30, 20_005, callbacks);
+    expect(match.speedBoostTeam).toBeNull();
+    expect(match.nextSpeedBoostAt).toBeGreaterThan(20_005);
   });
 });

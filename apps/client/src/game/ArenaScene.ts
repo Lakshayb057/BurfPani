@@ -123,6 +123,12 @@ export class ArenaScene extends Phaser.Scene {
     }
   }
 
+  private getLocalMoveSpeed(team: 'barf' | 'pani'): number {
+    const boost = this.latestSnapshot?.speedBoost;
+    const mult = team === 'barf' ? (boost?.barfMultiplier ?? 1) : (boost?.paniMultiplier ?? 1);
+    return GAME_CONFIG_DEFAULTS.MOVE_SPEED * mult;
+  }
+
   private updateResponsiveZoom(viewWidth: number): void {
     const zoom = viewWidth < 520 ? 0.78 : viewWidth < 860 ? 0.9 : 1;
     this.cameras.main.setZoom(zoom);
@@ -207,13 +213,14 @@ export class ArenaScene extends Phaser.Scene {
       const moving = inputVec.dx !== 0 || inputVec.dy !== 0;
 
       if (moving) {
+        const moveSpeed = this.getLocalMoveSpeed(localSnapshot.team);
         const moved = stepPlayerMovement(
           this.localPredX,
           this.localPredY,
           inputVec.dx,
           inputVec.dy,
           dtSec,
-          GAME_CONFIG_DEFAULTS.MOVE_SPEED,
+          moveSpeed,
           this.map,
         );
         this.localPredX = moved.x;
@@ -327,6 +334,7 @@ export class ArenaScene extends Phaser.Scene {
 
     let rx = player.x;
     let ry = player.y;
+    const moveSpeed = this.getLocalMoveSpeed(player.team);
     for (const pending of this.pendingInputs) {
       const stepped = stepPlayerMovement(
         rx,
@@ -334,7 +342,7 @@ export class ArenaScene extends Phaser.Scene {
         pending.dx,
         pending.dy,
         pending.dtSec,
-        GAME_CONFIG_DEFAULTS.MOVE_SPEED,
+        moveSpeed,
         this.map,
       );
       rx = stepped.x;

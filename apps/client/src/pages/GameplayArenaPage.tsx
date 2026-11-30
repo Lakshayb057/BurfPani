@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import Phaser from 'phaser';
 import { MAPS } from '@barf-pani/shared';
-import { Maximize2, Minimize2, Pause, Snowflake, Droplets, Trophy } from 'lucide-react';
+import { Maximize2, Minimize2, Pause, Snowflake, Droplets, Zap } from 'lucide-react';
 import { SettingsModal } from '../components/SettingsModal';
+import { VictoryCrackersOverlay } from '../components/VictoryCrackersOverlay';
 import { VirtualJoystick } from '../components/VirtualJoystick';
 import { useGame } from '../context/GameContext';
 import { ArenaScene } from '../game/ArenaScene';
@@ -12,7 +13,7 @@ export function GameplayArenaPage() {
   const {
     user,
     snapshot,
-    chaserLeaderboard,
+    results,
     feed,
     leaveRoom,
     lastFreezeEvent,
@@ -126,6 +127,14 @@ export function GameplayArenaPage() {
   const mins = Math.floor(snapshot.remainingSec / 60);
   const secs = String(snapshot.remainingSec % 60).padStart(2, '0');
   const mapName = MAPS[snapshot.mapId]?.name ?? snapshot.mapId;
+  const activeBoostTeam = snapshot.speedBoost?.activeTeam ?? null;
+  const boostSecLeft =
+    activeBoostTeam && snapshot.speedBoost?.endsAt
+      ? Math.max(1, Math.ceil((snapshot.speedBoost.endsAt - snapshot.serverTime) / 1000))
+      : null;
+  const sortedHits = [...snapshot.players].sort(
+    (a, b) => b.freezes + b.rescues - (a.freezes + a.rescues) || a.username.localeCompare(b.username),
+  );
 
   return (
     <div className="relative h-[100svh] w-screen overflow-hidden bg-slate-950 select-none">
@@ -167,30 +176,46 @@ export function GameplayArenaPage() {
           </div>
         </div>
 
-        {/* Center Match Timer + Team Counts */}
-        <div className="glass-subcard pointer-events-auto flex items-center gap-2 rounded-2xl px-2.5 py-1.5 shadow-xl sm:gap-4 sm:px-5 sm:py-2">
-          <div className="text-center">
-            <div className="text-[9px] font-bold uppercase text-rose-200 sm:text-[10px]">❄</div>
-            <div className="text-xs font-black text-white sm:text-base">{snapshot.counts.barfActive}</div>
+        {/* Center Match Timer + Team Counts + Speed Boost Pill */}
+        <div className="pointer-events-auto flex flex-col items-center gap-1.5">
+          <div className="glass-subcard flex items-center gap-2 rounded-2xl px-2.5 py-1.5 shadow-xl sm:gap-4 sm:px-5 sm:py-2">
+            <div className="text-center">
+              <div className="text-[9px] font-bold uppercase text-rose-200 sm:text-[10px]">❄</div>
+              <div className="text-xs font-black text-white sm:text-base">{snapshot.counts.barfActive}</div>
+            </div>
+            <div className="glass-subcard rounded-xl px-2.5 py-0.5 text-center sm:px-3.5 sm:py-1">
+              <div
+                className={`font-mono text-lg font-black sm:text-2xl ${
+                  snapshot.remainingSec <= 15 ? 'animate-pulse text-rose-400' : 'text-amber-300'
+                }`}
+              >
+                {mins}:{secs}
+              </div>
+            </div>
+            <div className="text-center">
+              <div className="text-[9px] font-bold uppercase text-cyan-200 sm:text-[10px]">💧</div>
+              <div className="text-xs font-black text-white sm:text-base">
+                {snapshot.counts.paniActive}{' '}
+                <span className="text-[10px] font-semibold text-sky-200 sm:text-xs">
+                  ({snapshot.counts.paniFrozen})
+                </span>
+              </div>
+            </div>
           </div>
-          <div className="glass-subcard rounded-xl px-2.5 py-0.5 text-center sm:px-3.5 sm:py-1">
+
+          {activeBoostTeam && (
             <div
-              className={`font-mono text-lg font-black sm:text-2xl ${
-                snapshot.remainingSec <= 15 ? 'animate-pulse text-rose-400' : 'text-amber-300'
+              className={`inline-flex items-center gap-1 rounded-full border px-3 py-0.5 text-[10px] font-black uppercase tracking-wider shadow-lg backdrop-blur-md sm:text-xs ${
+                activeBoostTeam === 'barf'
+                  ? 'border-rose-300/60 bg-rose-500/35 text-rose-100'
+                  : 'border-cyan-300/60 bg-cyan-500/35 text-cyan-100'
               }`}
             >
-              {mins}:{secs}
+              <Zap className="h-3 w-3 text-amber-300" />
+              {activeBoostTeam === 'barf' ? 'BURF' : 'PANI'} 1.2x SPEED
+              {boostSecLeft !== null ? ` • ${boostSecLeft}s` : ''}
             </div>
-          </div>
-          <div className="text-center">
-            <div className="text-[9px] font-bold uppercase text-cyan-200 sm:text-[10px]">💧</div>
-            <div className="text-xs font-black text-white sm:text-base">
-              {snapshot.counts.paniActive}{' '}
-              <span className="text-[10px] font-semibold text-sky-200 sm:text-xs">
-                ({snapshot.counts.paniFrozen})
-              </span>
-            </div>
-          </div>
+          )}
         </div>
 
         {/* Right Controls */}
@@ -211,29 +236,56 @@ export function GameplayArenaPage() {
         </div>
       </div>
 
-      {/* Live Chaser Leaderboard (top-right under controls on wider screens) */}
-      <div className="glass-subcard pointer-events-none absolute top-20 right-3 z-20 hidden w-56 rounded-2xl p-3 md:block">
-        <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
-          <Trophy className="h-3.5 w-3.5" /> Chaser Leaderboard
-        </div>
-        <div className="space-y-1 text-xs">
-          {chaserLeaderboard.slice(0, 5).map((entry) => (
-            <div key={entry.userId} className="flex items-center justify-between text-slate-200">
-              <span className="truncate">
-                #{entry.rank} {entry.username}
-              </span>
-              <span className="font-mono font-bold text-rose-300">{entry.uniqueFreezes} ❄</span>
-            </div>
-          ))}
-        </div>
+      {/* Top-Left Excel-Style Hits Table (Player | Burf | Pani) */}
+      <div className="glass-subcard pointer-events-none absolute top-14 left-2 z-20 max-h-40 overflow-hidden rounded-xl border border-white/25 sm:top-16 sm:left-3 sm:max-h-56">
+        <table className="w-48 border-collapse text-left text-[11px] sm:w-60 sm:text-xs">
+          <thead>
+            <tr className="bg-slate-950/70 text-[10px] font-black uppercase tracking-wider text-slate-200">
+              <th className="border-r border-b border-white/20 px-2 py-1">Player</th>
+              <th className="border-r border-b border-white/20 px-2 py-1 text-center text-rose-300">
+                Burf
+              </th>
+              <th className="border-b border-white/20 px-2 py-1 text-center text-cyan-300">
+                Pani
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {sortedHits.slice(0, 8).map((p, idx) => {
+              const isMe = p.userId === user.id;
+              return (
+                <tr
+                  key={p.userId}
+                  className={
+                    isMe
+                      ? 'bg-cyan-500/20 font-bold text-white'
+                      : idx % 2 === 0
+                        ? 'bg-slate-900/35 text-slate-100'
+                        : 'bg-slate-950/30 text-slate-200'
+                  }
+                >
+                  <td className="max-w-[96px] truncate border-r border-b border-white/15 px-2 py-1 sm:max-w-[130px]">
+                    {p.username}
+                  </td>
+                  <td className="border-r border-b border-white/15 px-2 py-1 text-center font-mono font-bold text-rose-300">
+                    {p.freezes}
+                  </td>
+                  <td className="border-b border-white/15 px-2 py-1 text-center font-mono font-bold text-cyan-300">
+                    {p.rescues}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
 
       {/* Freeze / Rescue Notifications */}
-      <div className="pointer-events-none absolute top-20 left-3 z-20 flex max-w-xs flex-col gap-1.5">
+      <div className="pointer-events-none absolute top-16 right-2 z-20 flex max-w-[210px] flex-col items-end gap-1 sm:right-3 sm:max-w-xs">
         {feed.map((item) => (
           <div
             key={item.id}
-            className={`rounded-xl border px-3 py-1.5 text-xs font-semibold backdrop-blur-md ${
+            className={`rounded-xl border px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md sm:px-3 sm:py-1.5 sm:text-xs ${
               item.kind === 'freeze'
                 ? 'border-rose-400/30 bg-rose-950/70 text-rose-200'
                 : item.kind === 'rescue'
@@ -284,6 +336,11 @@ export function GameplayArenaPage() {
           }}
         />
       </div>
+
+      {/* Main-Screen End-of-Match Victory Symbol + Crackers Celebration */}
+      {results && results.matchId === snapshot.matchId && (
+        <VictoryCrackersOverlay results={results} />
+      )}
 
       <SettingsModal
         open={pauseOpen}

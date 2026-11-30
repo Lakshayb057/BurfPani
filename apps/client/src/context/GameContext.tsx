@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -111,6 +112,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [initialResetToken, setInitialResetToken] = useState<string | null>(null);
   const [lastFreezeEvent, setLastFreezeEvent] = useState<{ x: number; y: number; ts: number } | null>(null);
   const [lastRescueEvent, setLastRescueEvent] = useState<{ x: number; y: number; ts: number } | null>(null);
+  const resultsDelayTimerRef = useRef<number | null>(null);
 
   const pushFeed = useCallback((text: string, kind: FeedItem['kind']) => {
     const id = `${Date.now()}_${Math.random()}`;
@@ -152,6 +154,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
       });
 
       sock.on('game:start', (initialSnap) => {
+        if (resultsDelayTimerRef.current !== null) {
+          window.clearTimeout(resultsDelayTimerRef.current);
+          resultsDelayTimerRef.current = null;
+        }
         setCountdown(null);
         setResults(null);
         setFeed([]);
@@ -212,7 +218,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
           audioManager.playDefeat();
         }
         setResults(res);
-        setScreen('results');
+        if (resultsDelayTimerRef.current !== null) {
+          window.clearTimeout(resultsDelayTimerRef.current);
+        }
+        // Show the Victory + Crackers celebration right on the main arena screen before moving to results
+        resultsDelayTimerRef.current = window.setTimeout(() => {
+          resultsDelayTimerRef.current = null;
+          setScreen((prev) => (prev === 'arena' ? 'results' : prev));
+        }, 3600);
       });
     },
     [pushFeed],

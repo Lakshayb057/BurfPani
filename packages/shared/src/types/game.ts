@@ -128,6 +128,14 @@ export interface PlayerSnapshot {
   connected: boolean;
 }
 
+export interface SpeedBoostState {
+  activeTeam: Team | null;
+  multiplier: number;
+  endsAt: number;
+  barfMultiplier: number;
+  paniMultiplier: number;
+}
+
 export interface GameStateSnapshot {
   matchId: string;
   roomCode: string;
@@ -136,6 +144,7 @@ export interface GameStateSnapshot {
   serverTime: number;
   remainingSec: number;
   status: RoomStatus;
+  speedBoost?: SpeedBoostState;
   players: PlayerSnapshot[];
   counts: {
     barfActive: number;

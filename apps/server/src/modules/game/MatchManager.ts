@@ -236,6 +236,9 @@ export class MatchManager {
       snapshotAccumulatorMs: 0,
       lastSecondBroadcast: room.settings.matchDurationSec,
       reconnectTimers: new Map(),
+      speedBoostTeam: null,
+      speedBoostEndsAt: 0,
+      nextSpeedBoostAt: now + 4000 + Math.floor(Math.random() * 5000),
     };
 
     this.activeMatches.set(roomCode, match);

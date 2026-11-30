@@ -67,6 +67,23 @@ export class GameEngine {
     if (match.ended) return;
     match.tick += 1;
 
+    // 0. Randomized 5-second team speed boost (1.2x) driven by remaining match time
+    if (match.speedBoostTeam !== null && now >= match.speedBoostEndsAt) {
+      match.speedBoostTeam = null;
+      match.speedBoostEndsAt = 0;
+      const totalMs = Math.max(1000, match.durationSec * 1000);
+      const remainingRatio = Math.max(0, (match.endsAt - now) / totalMs);
+      const minGap = remainingRatio < 0.35 ? 2000 : 4000;
+      const maxGap = remainingRatio < 0.35 ? 4500 : 8500;
+      match.nextSpeedBoostAt = now + minGap + Math.floor(Math.random() * (maxGap - minGap));
+    } else if (match.speedBoostTeam === null && now >= match.nextSpeedBoostAt) {
+      match.speedBoostTeam = Math.random() < 0.5 ? 'barf' : 'pani';
+      match.speedBoostEndsAt = now + 5000;
+    }
+
+    const barfMultiplier = match.speedBoostTeam === 'barf' ? 1.2 : 1.0;
+    const paniMultiplier = match.speedBoostTeam === 'pani' ? 1.2 : 1.0;
+
     // 1. Authoritative movement for active chasers and active runners
     for (const player of match.players.values()) {
       if (!player.connected || player.permanentlyDisconnected) continue;
@@ -76,8 +93,9 @@ export class GameEngine {
         continue;
       }
 
-      const speed =
+      const baseSpeed =
         player.team === 'barf' ? gameConfig.chaserSpeed : gameConfig.runnerSpeed;
+      const speed = baseSpeed * (player.team === 'barf' ? barfMultiplier : paniMultiplier);
 
       const moved = stepPlayerMovement(
         player.x,
@@ -243,6 +261,9 @@ export class GameEngine {
       });
     }
 
+    const barfMultiplier = match.speedBoostTeam === 'barf' ? 1.2 : 1.0;
+    const paniMultiplier = match.speedBoostTeam === 'pani' ? 1.2 : 1.0;
+
     return {
       matchId: match.matchId,
       roomCode: match.roomCode,
@@ -251,6 +272,13 @@ export class GameEngine {
       serverTime: now,
       remainingSec: Math.max(0, Math.ceil((match.endsAt - now) / 1000)),
       status: match.ended ? 'finished' : 'playing',
+      speedBoost: {
+        activeTeam: match.speedBoostTeam,
+        multiplier: match.speedBoostTeam ? 1.2 : 1.0,
+        endsAt: match.speedBoostEndsAt,
+        barfMultiplier,
+        paniMultiplier,
+      },
       players,
       counts: this.getCounts(match),
     };
