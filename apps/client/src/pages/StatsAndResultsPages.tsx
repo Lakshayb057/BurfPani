@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { MAPS, type GlobalLeaderboardEntry, type MatchHistoryItem } from '@barf-pani/shared';
-import { Crown, RotateCcw, Trophy, Snowflake, Droplets, Medal, Home } from 'lucide-react';
+import { Crown, RotateCcw, Trophy, Medal, Home } from 'lucide-react';
 import { ArcadeBackdrop, PageBackHeader } from '../components/ArcadeDecor';
 import { GroundThumbnail } from '../components/MapSelectionModal';
 import { MascotPreview } from '../components/MascotPreview';
@@ -56,17 +56,7 @@ export function MatchResultsScreen() {
             </div>
 
             <div className="text-center md:col-span-6">
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1 text-xs font-black uppercase tracking-widest text-white">
-                {isBarfWin ? (
-                  <Snowflake className="h-4 w-4 text-rose-300" />
-                ) : (
-                  <Droplets className="h-4 w-4 text-cyan-300" />
-                )}
-                {results.reason === 'all_runners_frozen'
-                  ? 'All Runners Frozen!'
-                  : 'Match Timer Expired!'}
-              </div>
-              <h1 className="mt-3 text-4xl font-black tracking-tight text-white sm:text-5xl">
+              <h1 className="text-4xl font-black tracking-tight text-white sm:text-5xl">
                 {isBarfWin ? 'BARF TEAM WINS!' : 'PANI TEAM WINS!'}
               </h1>
               <p className="mt-2 text-sm text-slate-300">

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { MatchResultsPayload } from '@barf-pani/shared';
-import { Crown, Sparkles, Trophy } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 import { MascotPreview } from './MascotPreview';
 
 interface Particle {
@@ -132,14 +132,9 @@ export function VictoryCrackersOverlay({ results }: { results: MatchResultsPaylo
           >
             <Trophy className="h-11 w-11 drop-shadow" />
           </div>
-          <Crown className="animate-bounce absolute -top-3 -right-2 h-7 w-7 text-amber-300 drop-shadow" />
         </div>
 
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/40 bg-amber-400/20 px-3.5 py-1 text-[11px] font-black uppercase tracking-widest text-amber-200">
-          <Sparkles className="h-3.5 w-3.5" /> Victory!
-        </div>
-
-        <h2 className="mt-2 text-4xl font-black tracking-tight text-white drop-shadow sm:text-5xl">
+        <h2 className="mt-1 text-4xl font-black tracking-tight text-white drop-shadow sm:text-5xl">
           {winnerLabel} WINS!
         </h2>
 

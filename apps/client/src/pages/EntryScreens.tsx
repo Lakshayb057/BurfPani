@@ -464,10 +464,6 @@ export function GuestEntryScreen() {
           </div>
 
           <h2 className="text-2xl font-black text-white">Quick Guest Entry</h2>
-          <p className="mt-1 text-xs text-slate-200/80">
-            Enter your name to drop straight into an active public arena anytime — endless 10s
-            auto-restarting rounds!
-          </p>
 
           <form onSubmit={(e) => void submit(e)} className="mt-5 space-y-4">
             <div>
