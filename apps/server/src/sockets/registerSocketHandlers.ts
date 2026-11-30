@@ -45,7 +45,7 @@ export function registerSocketHandlers(
 ): void {
   const userSockets = new Map<string, string>();
 
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const token =
       typeof socket.handshake.auth?.token === 'string'
         ? socket.handshake.auth.token
@@ -59,16 +59,50 @@ export function registerSocketHandlers(
       return;
     }
     try {
-      socket.data.auth = deps.authService.verifyToken(token);
+      socket.data.auth = await deps.authService.verifyActiveToken(token);
       next();
-    } catch {
-      next(new Error('INVALID_TOKEN'));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'INVALID_TOKEN';
+      next(new Error(msg));
     }
   });
 
   io.on('connection', (socket: TypedSocket) => {
     const auth = socket.data.auth;
     userSockets.set(auth.sub, socket.id);
+
+    // Per-socket sliding-window rate limiter against console spam / socket flooding
+    let controlEvents = 0;
+    let controlWindowStart = Date.now();
+    let inputEvents = 0;
+    let inputWindowStart = Date.now();
+
+    const allowControlEvent = (): boolean => {
+      const now = Date.now();
+      if (now - controlWindowStart > 5000) {
+        controlWindowStart = now;
+        controlEvents = 0;
+      }
+      controlEvents += 1;
+      if (controlEvents > 25) {
+        socket.emit('room:error', {
+          code: 'RATE_LIMITED',
+          message: 'Too many room requests sent too quickly',
+        });
+        return false;
+      }
+      return true;
+    };
+
+    const allowInputEvent = (): boolean => {
+      const now = Date.now();
+      if (now - inputWindowStart > 1000) {
+        inputWindowStart = now;
+        inputEvents = 0;
+      }
+      inputEvents += 1;
+      return inputEvents <= 80;
+    };
 
     // If the user is already in a room (e.g. page refresh or reconnect), rejoin socket room
     const existingCode = deps.roomManager.getRoomCodeForUser(auth.sub);
@@ -88,6 +122,10 @@ export function registerSocketHandlers(
     }
 
     socket.on('room:create', async (rawPayload, ack) => {
+      if (!allowControlEvent()) {
+        ack?.({ ok: false, error: 'Rate limit exceeded', code: 'RATE_LIMITED' });
+        return;
+      }
       const parsed = roomCreateSchema.safeParse(rawPayload ?? {});
       if (!parsed.success) {
         const msg = parsed.error.issues[0]?.message ?? 'Invalid room payload';
@@ -130,6 +168,10 @@ export function registerSocketHandlers(
     });
 
     socket.on('room:join', async (rawPayload, ack) => {
+      if (!allowControlEvent()) {
+        ack?.({ ok: false, error: 'Rate limit exceeded', code: 'RATE_LIMITED' });
+        return;
+      }
       const parsed = roomJoinSchema.safeParse(rawPayload);
       if (!parsed.success) {
         const msg = parsed.error.issues[0]?.message ?? 'Invalid room code';
@@ -183,6 +225,10 @@ export function registerSocketHandlers(
     });
 
     socket.on('matchmaking:join', async (ack) => {
+      if (!allowControlEvent()) {
+        ack?.({ ok: false, error: 'Rate limit exceeded', code: 'RATE_LIMITED' });
+        return;
+      }
       const user = await deps.authService.getCurrentUser(auth);
       if (!user) {
         ack?.({ ok: false, error: 'Invalid session', code: 'UNAUTHORIZED' });
@@ -307,6 +353,7 @@ export function registerSocketHandlers(
     });
 
     socket.on('player:input', (rawPayload) => {
+      if (!allowInputEvent()) return;
       const parsed = playerInputSchema.safeParse(rawPayload);
       if (!parsed.success) return;
       const code = deps.roomManager.getRoomCodeForUser(auth.sub);

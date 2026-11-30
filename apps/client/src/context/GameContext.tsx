@@ -22,7 +22,6 @@ import { audioManager } from '../game/AudioManager';
 import {
   apiClient,
   getLocalCustomization,
-  getStoredToken,
   setLocalCustomization,
   setStoredToken,
 } from '../services/apiClient';
@@ -76,9 +75,12 @@ interface GameContextValue {
   socketConnected: boolean;
   bannerError: string | null;
   clearError: () => void;
+  initialResetToken: string | null;
+  clearInitialResetToken: () => void;
   login: (usernameOrEmail: string, password: string) => Promise<void>;
   register: (username: string, email: string | undefined, password: string) => Promise<void>;
   enterAsGuest: (username: string) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   updateCustomization: (patch: Partial<MascotCustomization>) => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -106,6 +108,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [socketConnected, setSocketConnected] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
+  const [initialResetToken, setInitialResetToken] = useState<string | null>(null);
   const [lastFreezeEvent, setLastFreezeEvent] = useState<{ x: number; y: number; ts: number } | null>(null);
   const [lastRescueEvent, setLastRescueEvent] = useState<{ x: number; y: number; ts: number } | null>(null);
 
@@ -266,16 +269,27 @@ export function GameProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     const bootstrap = async () => {
       const minSplashDelay = new Promise<void>((resolve) => setTimeout(resolve, 1500));
-      const token = getStoredToken();
-      if (!token) {
+      setStoredToken(null);
+
+      // Handle password reset deep-link cleanly and strip sensitive token from browser URL
+      const urlParams = new URLSearchParams(window.location.search);
+      const resetParam = urlParams.get('resetToken');
+      if (resetParam) {
+        window.history.replaceState({}, document.title, window.location.pathname);
         await minSplashDelay;
-        if (!cancelled) setScreen('welcome');
+        if (!cancelled) {
+          setInitialResetToken(resetParam);
+          setScreen('auth');
+        }
         return;
       }
+
       try {
-        const [{ user: fetched }] = await Promise.all([apiClient.me(), minSplashDelay]);
-        if (!cancelled) {
-          await initializeSession(token, fetched);
+        const [refreshed] = await Promise.all([apiClient.refreshSession(), minSplashDelay]);
+        if (!cancelled && refreshed?.token && refreshed.user) {
+          await initializeSession(refreshed.token, refreshed.user);
+        } else if (!cancelled) {
+          setScreen('welcome');
         }
       } catch {
         await minSplashDelay;
@@ -291,6 +305,21 @@ export function GameProvider({ children }: { children: ReactNode }) {
     };
   }, [initializeSession]);
 
+  // Keep short-lived 15m in-memory JWT fresh seamlessly while user is active
+  useEffect(() => {
+    if (!user) return;
+    const interval = window.setInterval(async () => {
+      const refreshed = await apiClient.refreshSession();
+      if (refreshed?.token) {
+        const sock = getSocket();
+        if (sock) {
+          sock.auth = { token: refreshed.token };
+        }
+      }
+    }, 12 * 60 * 1000);
+    return () => window.clearInterval(interval);
+  }, [user]);
+
   const login = async (usernameOrEmail: string, password: string) => {
     const res = await apiClient.login({ usernameOrEmail, password });
     await initializeSession(res.token, res.user);
@@ -304,6 +333,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const enterAsGuest = async (username: string) => {
     const res = await apiClient.guest(username);
     await initializeSession(res.token, res.user, true);
+  };
+
+  const changePassword = async (currentPassword: string, newPassword: string) => {
+    const res = await apiClient.changePassword(currentPassword, newPassword);
+    setStoredToken(res.token);
+    setUser(res.user);
+    const sock = connectSocket(res.token);
+    attachSocketListeners(sock, res.user);
   };
 
   const logout = async () => {
@@ -439,9 +476,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
         socketConnected,
         bannerError,
         clearError: () => setBannerError(null),
+        initialResetToken,
+        clearInitialResetToken: () => setInitialResetToken(null),
         login,
         register,
         enterAsGuest,
+        changePassword,
         logout,
         updateCustomization,
         refreshProfile,

@@ -1,5 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { MASCOT_COLORS, type MascotAnimationState, type MascotColorId } from '@barf-pani/shared';
+import {
+  MASCOT_COLORS,
+  passwordRuleSchema,
+  type MascotAnimationState,
+  type MascotColorId,
+} from '@barf-pani/shared';
 import { Check, Snowflake, Droplets, Award, Shield, Flame, HeartHandshake } from 'lucide-react';
 import { ArcadeBackdrop, FairPlayBadge, PageBackHeader } from '../components/ArcadeDecor';
 import { MascotPreview } from '../components/MascotPreview';
@@ -175,10 +180,15 @@ export function CharacterCustomizationScreen() {
 }
 
 export function ProfileScreen() {
-  const { user, refreshProfile, setScreen } = useGame();
+  const { user, refreshProfile, setScreen, changePassword } = useGame();
   const [username, setUsername] = useState(user?.username ?? '');
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [pwMsg, setPwMsg] = useState<string | null>(null);
+  const [pwErr, setPwErr] = useState<string | null>(null);
+  const [pwBusy, setPwBusy] = useState(false);
 
   if (!user) return null;
 
@@ -192,6 +202,28 @@ export function ProfileScreen() {
       setMsg('Profile updated!');
     } catch (error) {
       setErr(error instanceof Error ? error.message : 'Update failed');
+    }
+  };
+
+  const handlePasswordChange = async (e: FormEvent) => {
+    e.preventDefault();
+    setPwMsg(null);
+    setPwErr(null);
+    const check = passwordRuleSchema.safeParse(newPassword);
+    if (!check.success) {
+      setPwErr(check.error.issues[0]?.message ?? 'Invalid new password');
+      return;
+    }
+    setPwBusy(true);
+    try {
+      await changePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setPwMsg('Password changed cleanly! All other sessions were signed out.');
+    } catch (error) {
+      setPwErr(error instanceof Error ? error.message : 'Password change failed');
+    } finally {
+      setPwBusy(false);
     }
   };
 
@@ -271,31 +303,71 @@ export function ProfileScreen() {
           </div>
 
           {!user.isGuest && (
-            <form
-              onSubmit={(e) => void save(e)}
-              className="mt-6 space-y-3 border-t border-white/15 pt-6"
-            >
-              <label className="block text-xs font-semibold text-slate-100">
-                Update Username <span className="text-slate-300">(min 8 chars + special char like _ or @)</span>
-              </label>
-              <div className="flex gap-3">
-                <input
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  minLength={8}
-                  maxLength={24}
-                  className="glass-input flex-1 rounded-xl px-3.5 py-2.5 text-sm"
-                />
+            <>
+              <form
+                onSubmit={(e) => void save(e)}
+                className="mt-6 space-y-3 border-t border-white/15 pt-6"
+              >
+                <label className="block text-xs font-semibold text-slate-100">
+                  Update Username <span className="text-slate-300">(min 8 chars + special char like _ or @)</span>
+                </label>
+                <div className="flex gap-3">
+                  <input
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    minLength={8}
+                    maxLength={24}
+                    className="glass-input flex-1 rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-cyan-500 px-6 py-2.5 text-sm font-black text-slate-950 hover:bg-cyan-400"
+                  >
+                    Save
+                  </button>
+                </div>
+                {msg && <p className="text-xs text-emerald-400">{msg}</p>}
+                {err && <p className="text-xs text-red-400">{err}</p>}
+              </form>
+
+              <form
+                onSubmit={(e) => void handlePasswordChange(e)}
+                className="mt-6 space-y-3 border-t border-white/15 pt-6"
+              >
+                <div className="text-xs font-bold uppercase tracking-wider text-cyan-200">
+                  Account Security • Change Password
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <input
+                    type="password"
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Current Password"
+                    className="glass-input rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    maxLength={128}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="New Password (8+ chars, letter + number)"
+                    className="glass-input rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
                 <button
                   type="submit"
-                  className="rounded-xl bg-cyan-500 px-6 py-2.5 text-sm font-black text-slate-950 hover:bg-cyan-400"
+                  disabled={pwBusy}
+                  className="rounded-xl bg-gradient-to-r from-cyan-400 to-sky-500 px-6 py-2.5 text-sm font-black text-slate-950 hover:brightness-110 disabled:opacity-50"
                 >
-                  Save
+                  {pwBusy ? 'Updating...' : 'Update Password'}
                 </button>
-              </div>
-              {msg && <p className="text-xs text-emerald-400">{msg}</p>}
-              {err && <p className="text-xs text-red-400">{err}</p>}
-            </form>
+                {pwMsg && <p className="text-xs text-emerald-400">{pwMsg}</p>}
+                {pwErr && <p className="text-xs text-red-400">{pwErr}</p>}
+              </form>
+            </>
           )}
         </div>
       </div>

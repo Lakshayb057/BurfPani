@@ -14,18 +14,24 @@ import type {
   UserStatistics,
 } from '@barf-pani/shared';
 
-const TOKEN_KEY = 'barf_pani_token';
+const LEGACY_TOKEN_KEY = 'barf_pani_token';
 const GUEST_CUSTOMIZATION_KEY = 'barf_pani_guest_customization';
+const CSRF_COOKIE_NAME = 'barf_pani_csrf';
+
+// Access JWT stays strictly in volatile module memory — never in localStorage/sessionStorage
+let memoryAccessToken: string | null = null;
+let inflightRefreshPromise: Promise<AuthResponse | null> | null = null;
 
 export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  return memoryAccessToken;
 }
 
 export function setStoredToken(token: string | null): void {
-  if (token) {
-    localStorage.setItem(TOKEN_KEY, token);
-  } else {
-    localStorage.removeItem(TOKEN_KEY);
+  memoryAccessToken = token;
+  try {
+    localStorage.removeItem(LEGACY_TOKEN_KEY);
+  } catch {
+    // ignore storage restriction
   }
 }
 
@@ -42,20 +48,91 @@ export function setLocalCustomization(customization: MascotCustomization): void 
   localStorage.setItem(GUEST_CUSTOMIZATION_KEY, JSON.stringify(customization));
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = getStoredToken();
+function readCsrfCookie(): string | null {
+  if (typeof document === 'undefined') return null;
+  const prefix = `${CSRF_COOKIE_NAME}=`;
+  for (const part of document.cookie.split(';')) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+  return null;
+}
+
+async function ensureCsrfToken(): Promise<string | null> {
+  const existing = readCsrfCookie();
+  if (existing) return existing;
+  const res = await fetch('/api/auth/csrf', { credentials: 'include' });
+  if (!res.ok) return null;
+  const data = (await res.json().catch(() => ({}))) as { csrfToken?: string };
+  return data.csrfToken ?? readCsrfCookie();
+}
+
+async function tryRefreshSession(): Promise<AuthResponse | null> {
+  if (inflightRefreshPromise) return inflightRefreshPromise;
+  inflightRefreshPromise = (async () => {
+    try {
+      const csrf = await ensureCsrfToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (csrf) headers['X-CSRF-Token'] = csrf;
+      const res = await fetch('/api/auth/refresh', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+      });
+      if (!res.ok) {
+        setStoredToken(null);
+        return null;
+      }
+      const data = (await res.json()) as AuthResponse;
+      setStoredToken(data.token);
+      return data;
+    } catch {
+      return null;
+    } finally {
+      inflightRefreshPromise = null;
+    }
+  })();
+  return inflightRefreshPromise;
+}
+
+async function request<T>(path: string, init: RequestInit = {}, allowRetry = true): Promise<T> {
+  const method = (init.method ?? 'GET').toUpperCase();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(init.headers as Record<string, string> | undefined),
   };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
+
+  if (memoryAccessToken) {
+    headers.Authorization = `Bearer ${memoryAccessToken}`;
+  }
+
+  if (method !== 'GET' && method !== 'HEAD') {
+    const csrf = await ensureCsrfToken();
+    if (csrf) {
+      headers['X-CSRF-Token'] = csrf;
+    }
   }
 
   const res = await fetch(`/api${path}`, {
     ...init,
+    credentials: 'include',
     headers,
   });
+
+  if (
+    res.status === 401 &&
+    allowRetry &&
+    !path.startsWith('/auth/refresh') &&
+    !path.startsWith('/auth/login') &&
+    !path.startsWith('/auth/register')
+  ) {
+    const refreshed = await tryRefreshSession();
+    if (refreshed?.token) {
+      return request<T>(path, init, false);
+    }
+  }
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -88,7 +165,40 @@ export const apiClient = {
   },
 
   logout(): Promise<{ ok: boolean }> {
-    return request<{ ok: boolean }>('/auth/logout', { method: 'POST' });
+    return request<{ ok: boolean }>('/auth/logout', { method: 'POST' }, false);
+  },
+
+  refreshSession(): Promise<AuthResponse | null> {
+    return tryRefreshSession();
+  },
+
+  forgotPassword(usernameOrEmail: string): Promise<{ ok: boolean; message: string }> {
+    return request<{ ok: boolean; message: string }>(
+      '/auth/forgot-password',
+      {
+        method: 'POST',
+        body: JSON.stringify({ usernameOrEmail }),
+      },
+      false,
+    );
+  },
+
+  resetPassword(token: string, newPassword: string): Promise<{ ok: boolean; message: string }> {
+    return request<{ ok: boolean; message: string }>(
+      '/auth/reset-password',
+      {
+        method: 'POST',
+        body: JSON.stringify({ token, newPassword }),
+      },
+      false,
+    );
+  },
+
+  changePassword(currentPassword: string, newPassword: string): Promise<AuthResponse> {
+    return request<AuthResponse>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
   },
 
   me(): Promise<{ user: UserProfile }> {

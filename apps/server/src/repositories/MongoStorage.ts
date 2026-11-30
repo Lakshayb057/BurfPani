@@ -9,21 +9,33 @@ import {
   type MatchEventRecord,
   type MatchHistoryItem,
   type MatchResultsPayload,
+  type UserRole,
 } from '@barf-pani/shared';
+import {
+  PasswordResetTokenModel,
+  RefreshTokenModel,
+} from '../models/AuthSecurityModels.js';
 import { UserModel, type UserDocument } from '../models/UserModel.js';
 import { MapModel, MatchEventModel, MatchModel } from '../models/MatchModels.js';
 import type {
+  CreatePasswordResetTokenInput,
+  CreateRefreshTokenInput,
   CreateUserInput,
   IStorageRepository,
+  RefreshTokenRecord,
   StoredUserRecord,
 } from './StorageRepository.js';
 
-function mapUserDoc(doc: UserDocument): StoredUserRecord {
+function mapUserDoc(doc: UserDocument, includeAuthSecret = false): StoredUserRecord {
   return {
     id: String(doc._id),
     username: doc.username,
     email: doc.email,
-    passwordHash: doc.passwordHash,
+    role: (doc.role as UserRole) ?? 'player',
+    isActive: doc.isActive ?? true,
+    tokenVersion: doc.tokenVersion ?? 0,
+    passwordChangedAt: doc.passwordChangedAt,
+    passwordHash: includeAuthSecret ? doc.passwordHash : undefined,
     avatar: doc.profile?.avatar,
     customization: {
       barfColor: (doc.customization?.barfColor as MascotColorId) ?? DEFAULT_CUSTOMIZATION.barfColor,
@@ -88,9 +100,12 @@ export class MongoStorage implements IStorageRepository {
         username: input.username,
         email: input.email ? input.email.toLowerCase() : undefined,
         passwordHash: input.passwordHash,
+        role: input.role ?? 'player',
+        isActive: true,
+        tokenVersion: 0,
         customization: { ...DEFAULT_CUSTOMIZATION },
       });
-      return mapUserDoc(doc);
+      return mapUserDoc(doc, false);
     } catch (err: unknown) {
       const mongoErr = err as { code?: number; keyPattern?: Record<string, unknown> };
       if (mongoErr?.code === 11000) {
@@ -104,18 +119,28 @@ export class MongoStorage implements IStorageRepository {
   async findUserById(id: string): Promise<StoredUserRecord | null> {
     if (!mongoose.Types.ObjectId.isValid(id)) return null;
     const doc = await UserModel.findById(id);
-    return doc ? mapUserDoc(doc) : null;
+    return doc ? mapUserDoc(doc, false) : null;
   }
 
-  async findUserByUsernameOrEmail(identifier: string): Promise<StoredUserRecord | null> {
+  async findUserAuthRecordById(id: string): Promise<StoredUserRecord | null> {
+    if (!mongoose.Types.ObjectId.isValid(id)) return null;
+    const doc = await UserModel.findById(id).select('+passwordHash');
+    return doc ? mapUserDoc(doc, true) : null;
+  }
+
+  async findUserAuthRecordByUsernameOrEmail(identifier: string): Promise<StoredUserRecord | null> {
     const trimmed = identifier.trim();
     const doc = await UserModel.findOne({
       $or: [
         { username: { $regex: `^${escapeRegex(trimmed)}$`, $options: 'i' } },
         { email: trimmed.toLowerCase() },
       ],
-    });
-    return doc ? mapUserDoc(doc) : null;
+    }).select('+passwordHash');
+    return doc ? mapUserDoc(doc, true) : null;
+  }
+
+  async findUserByUsernameOrEmail(identifier: string): Promise<StoredUserRecord | null> {
+    return this.findUserAuthRecordByUsernameOrEmail(identifier);
   }
 
   async updateUserProfile(
@@ -136,7 +161,7 @@ export class MongoStorage implements IStorageRepository {
       updates['profile.avatar'] = patch.avatar;
     }
     const doc = await UserModel.findByIdAndUpdate(id, { $set: updates }, { new: true });
-    return doc ? mapUserDoc(doc) : null;
+    return doc ? mapUserDoc(doc, false) : null;
   }
 
   async updateUserCustomization(
@@ -148,7 +173,150 @@ export class MongoStorage implements IStorageRepository {
     if (customization.barfColor) updates['customization.barfColor'] = customization.barfColor;
     if (customization.paniColor) updates['customization.paniColor'] = customization.paniColor;
     const doc = await UserModel.findByIdAndUpdate(id, { $set: updates }, { new: true });
-    return doc ? mapUserDoc(doc) : null;
+    return doc ? mapUserDoc(doc, false) : null;
+  }
+
+  async updateUserPasswordHash(
+    id: string,
+    passwordHash: string,
+    incrementTokenVersion = true,
+  ): Promise<StoredUserRecord | null> {
+    if (!mongoose.Types.ObjectId.isValid(id)) return null;
+    const update: Record<string, unknown> = {
+      $set: { passwordHash, passwordChangedAt: new Date() },
+    };
+    if (incrementTokenVersion) {
+      update.$inc = { tokenVersion: 1 };
+    }
+    const doc = await UserModel.findByIdAndUpdate(id, update, { new: true });
+    return doc ? mapUserDoc(doc, false) : null;
+  }
+
+  async updateUserAccess(
+    id: string,
+    patch: { role?: UserRole; isActive?: boolean },
+  ): Promise<StoredUserRecord | null> {
+    if (!mongoose.Types.ObjectId.isValid(id)) return null;
+    const setFields: Record<string, unknown> = {};
+    let bumpVersion = false;
+    if (patch.role !== undefined) {
+      setFields.role = patch.role;
+      bumpVersion = true;
+    }
+    if (patch.isActive !== undefined) {
+      setFields.isActive = patch.isActive;
+      if (!patch.isActive) bumpVersion = true;
+    }
+    const update: Record<string, unknown> = { $set: setFields };
+    if (bumpVersion) {
+      update.$inc = { tokenVersion: 1 };
+    }
+    const doc = await UserModel.findByIdAndUpdate(id, update, { new: true });
+    return doc ? mapUserDoc(doc, false) : null;
+  }
+
+  async incrementTokenVersion(id: string): Promise<number> {
+    if (!mongoose.Types.ObjectId.isValid(id)) return 0;
+    const doc = await UserModel.findByIdAndUpdate(
+      id,
+      { $inc: { tokenVersion: 1 } },
+      { new: true },
+    );
+    return doc?.tokenVersion ?? 0;
+  }
+
+  async saveRefreshToken(input: CreateRefreshTokenInput): Promise<void> {
+    await RefreshTokenModel.create({
+      userId: input.userId,
+      tokenHash: input.tokenHash,
+      familyId: input.familyId,
+      expiresAt: input.expiresAt,
+    });
+  }
+
+  async findRefreshTokenByHash(tokenHash: string): Promise<RefreshTokenRecord | null> {
+    const doc = await RefreshTokenModel.findOne({ tokenHash }).lean();
+    if (!doc) return null;
+    return {
+      userId: doc.userId,
+      tokenHash: doc.tokenHash,
+      familyId: doc.familyId,
+      expiresAt: doc.expiresAt,
+      revokedAt: doc.revokedAt,
+      replacedByHash: doc.replacedByHash,
+      createdAt: doc.createdAt,
+    };
+  }
+
+  async consumeRefreshToken(
+    tokenHash: string,
+    replacedByHash: string,
+    now: Date,
+  ): Promise<boolean> {
+    const consumed = await RefreshTokenModel.findOneAndUpdate(
+      {
+        tokenHash,
+        revokedAt: { $exists: false },
+        expiresAt: { $gt: now },
+      },
+      {
+        $set: { revokedAt: now, replacedByHash },
+      },
+      { new: false },
+    );
+    return Boolean(consumed);
+  }
+
+  async revokeRefreshTokenByHash(tokenHash: string, now: Date): Promise<void> {
+    await RefreshTokenModel.updateOne(
+      { tokenHash, revokedAt: { $exists: false } },
+      { $set: { revokedAt: now } },
+    );
+  }
+
+  async revokeRefreshTokenFamily(familyId: string, now: Date): Promise<void> {
+    await RefreshTokenModel.updateMany(
+      { familyId, revokedAt: { $exists: false } },
+      { $set: { revokedAt: now } },
+    );
+  }
+
+  async revokeAllUserRefreshTokens(userId: string, now: Date): Promise<void> {
+    await RefreshTokenModel.updateMany(
+      { userId, revokedAt: { $exists: false } },
+      { $set: { revokedAt: now } },
+    );
+  }
+
+  async createPasswordResetToken(input: CreatePasswordResetTokenInput): Promise<void> {
+    await PasswordResetTokenModel.create({
+      userId: input.userId,
+      tokenHash: input.tokenHash,
+      expiresAt: input.expiresAt,
+    });
+  }
+
+  async consumePasswordResetToken(
+    tokenHash: string,
+    now: Date,
+  ): Promise<{ userId: string } | null> {
+    const consumed = await PasswordResetTokenModel.findOneAndUpdate(
+      {
+        tokenHash,
+        usedAt: { $exists: false },
+        expiresAt: { $gt: now },
+      },
+      { $set: { usedAt: now } },
+      { new: true },
+    );
+    return consumed ? { userId: consumed.userId } : null;
+  }
+
+  async invalidateUserPasswordResetTokens(userId: string, now: Date): Promise<void> {
+    await PasswordResetTokenModel.updateMany(
+      { userId, usedAt: { $exists: false } },
+      { $set: { usedAt: now } },
+    );
   }
 
   async saveMatchResults(

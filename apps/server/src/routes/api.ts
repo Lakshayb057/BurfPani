@@ -1,24 +1,39 @@
-import { Router, type Response } from 'express';
-import rateLimit from 'express-rate-limit';
+import { Router, type Request, type Response } from 'express';
 import {
+  adminUpdateUserAccessSchema,
+  changePasswordSchema,
   customizationSchema,
+  forgotPasswordSchema,
   guestAuthSchema,
   loginSchema,
   MAP_LIST,
   MASCOT_COLORS,
   registerSchema,
+  resetPasswordSchema,
   roomCreateSchema,
   updateProfileSchema,
 } from '@barf-pani/shared';
-import type { AuthService } from '../modules/auth/AuthService.js';
+import { env } from '../config/env.js';
+import {
+  REFRESH_TOKEN_TTL_MS,
+  type AuthService,
+} from '../modules/auth/AuthService.js';
+import { generateSecureToken } from '../modules/auth/PasswordHasher.js';
 import type { MatchmakingManager } from '../modules/matchmaking/MatchmakingManager.js';
 import { RoomError, type RoomManager } from '../modules/rooms/RoomManager.js';
 import type { UserService } from '../modules/users/UserService.js';
 import type { IStorageRepository } from '../repositories/StorageRepository.js';
 import {
   createAuthMiddleware,
+  CSRF_COOKIE_NAME,
+  extractTokenFromRequest,
+  REFRESH_COOKIE_NAME,
+  requireCsrf,
+  requireRegistered,
+  requireRole,
   type AuthenticatedRequest,
 } from '../middleware/authMiddleware.js';
+import { createRateLimiters } from '../middleware/securityMiddleware.js';
 
 export interface ApiRouterDeps {
   authService: AuthService;
@@ -29,27 +44,74 @@ export interface ApiRouterDeps {
   enableRateLimit?: boolean;
 }
 
+function isCookieSecure(req: Request): boolean {
+  if (env.COOKIE_SECURE === 'true') return true;
+  if (env.COOKIE_SECURE === 'false') return false;
+  return Boolean(req.secure || req.headers['x-forwarded-proto'] === 'https');
+}
+
+function setSessionCookies(req: Request, res: Response, refreshToken: string): string {
+  const secure = isCookieSecure(req);
+  const csrfToken = generateSecureToken(24);
+  res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
+    httpOnly: true,
+    secure,
+    sameSite: 'lax',
+    path: '/api/auth',
+    maxAge: REFRESH_TOKEN_TTL_MS,
+  });
+  res.cookie(CSRF_COOKIE_NAME, csrfToken, {
+    httpOnly: false,
+    secure,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: REFRESH_TOKEN_TTL_MS,
+  });
+  return csrfToken;
+}
+
+function clearSessionCookies(req: Request, res: Response): void {
+  const secure = isCookieSecure(req);
+  res.clearCookie(REFRESH_COOKIE_NAME, {
+    httpOnly: true,
+    secure,
+    sameSite: 'lax',
+    path: '/api/auth',
+  });
+  res.clearCookie('barf_pani_token');
+}
+
 export function createApiRouter(deps: ApiRouterDeps): Router {
   const router = Router();
   const requireAuth = createAuthMiddleware(deps.authService);
+  const { loginLimiter, registerLimiter, recoveryLimiter, apiLimiter } = createRateLimiters(
+    deps.enableRateLimit !== false,
+  );
 
-  const authLimiter = deps.enableRateLimit === false
-    ? (_req: unknown, _res: unknown, next: () => void) => next()
-    : rateLimit({
-        windowMs: 60 * 1000,
-        limit: 40,
-        standardHeaders: true,
-        legacyHeaders: false,
-        message: { error: 'Too many authentication attempts', code: 'RATE_LIMITED' },
-      });
+  router.use(apiLimiter);
 
-  // Health & config
+  // Health & CSRF bootstrap
   router.get('/health', (_req, res) => {
     res.json({ ok: true, service: 'barf-pani-server', timestamp: new Date().toISOString() });
   });
 
+  router.get('/auth/csrf', (req, res: Response) => {
+    const existing = (req.cookies as Record<string, string> | undefined)?.[CSRF_COOKIE_NAME];
+    const csrfToken = existing || generateSecureToken(24);
+    if (!existing) {
+      res.cookie(CSRF_COOKIE_NAME, csrfToken, {
+        httpOnly: false,
+        secure: isCookieSecure(req),
+        sameSite: 'lax',
+        path: '/',
+        maxAge: REFRESH_TOKEN_TTL_MS,
+      });
+    }
+    res.json({ csrfToken });
+  });
+
   // 13.1 Authentication APIs
-  router.post('/auth/register', authLimiter, async (req, res: Response) => {
+  router.post('/auth/register', registerLimiter, async (req, res: Response) => {
     const parsed = registerSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -61,8 +123,9 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
     }
 
     try {
-      const result = await deps.authService.register(parsed.data);
-      res.status(201).json(result);
+      const session = await deps.authService.register(parsed.data);
+      setSessionCookies(req, res, session.refreshToken);
+      res.status(201).json({ token: session.token, user: session.user });
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       if (msg === 'USERNAME_EXISTS') {
@@ -77,7 +140,7 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
     }
   });
 
-  router.post('/auth/login', authLimiter, async (req, res: Response) => {
+  router.post('/auth/login', loginLimiter, async (req, res: Response) => {
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -88,14 +151,23 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
     }
 
     try {
-      const result = await deps.authService.login(parsed.data);
-      res.json(result);
-    } catch {
-      res.status(401).json({ error: 'Invalid username/email or password', code: 'INVALID_CREDENTIALS' });
+      const session = await deps.authService.login(parsed.data);
+      setSessionCookies(req, res, session.refreshToken);
+      res.json({ token: session.token, user: session.user });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg === 'ACCOUNT_DISABLED') {
+        res.status(403).json({
+          error: 'This account has been deactivated',
+          code: 'ACCOUNT_DISABLED',
+        });
+        return;
+      }
+      res.status(401).json({ error: 'Invalid credentials', code: 'INVALID_CREDENTIALS' });
     }
   });
 
-  router.post('/auth/guest', authLimiter, (req, res: Response) => {
+  router.post('/auth/guest', registerLimiter, (req, res: Response) => {
     const parsed = guestAuthSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -104,14 +176,127 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
       });
       return;
     }
-    const result = deps.authService.createGuestSession(parsed.data.username);
-    res.status(201).json(result);
+    const session = deps.authService.createGuestSession(parsed.data.username);
+    setSessionCookies(req, res, session.refreshToken);
+    res.status(201).json({ token: session.token, user: session.user });
   });
 
-  router.post('/auth/logout', (_req, res: Response) => {
-    res.clearCookie('barf_pani_token');
+  router.post('/auth/refresh', requireCsrf, async (req, res: Response) => {
+    const refreshCookie = (req.cookies as Record<string, string> | undefined)?.[REFRESH_COOKIE_NAME];
+    if (!refreshCookie) {
+      res.status(401).json({ error: 'No active session cookie', code: 'NO_REFRESH_TOKEN' });
+      return;
+    }
+
+    try {
+      const session = await deps.authService.refreshSession(refreshCookie);
+      setSessionCookies(req, res, session.refreshToken);
+      res.json({ token: session.token, user: session.user });
+    } catch (err) {
+      clearSessionCookies(req, res);
+      const code = err instanceof Error ? err.message : 'INVALID_REFRESH_TOKEN';
+      if (code === 'ACCOUNT_DISABLED') {
+        res.status(403).json({ error: 'This account has been deactivated', code });
+        return;
+      }
+      res.status(401).json({ error: 'Session expired or revoked', code });
+    }
+  });
+
+  router.post('/auth/logout', requireCsrf, async (req, res: Response) => {
+    const refreshCookie = (req.cookies as Record<string, string> | undefined)?.[REFRESH_COOKIE_NAME];
+    const bearer = extractTokenFromRequest(req);
+    let auth = null;
+    if (bearer) {
+      try {
+        auth = await deps.authService.verifyActiveToken(bearer);
+      } catch {
+        auth = null;
+      }
+    }
+    await deps.authService.logout(refreshCookie, auth);
+    clearSessionCookies(req, res);
     res.json({ ok: true });
   });
+
+  router.post('/auth/forgot-password', recoveryLimiter, async (req, res: Response) => {
+    const parsed = forgotPasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message ?? 'Invalid request',
+        code: 'VALIDATION_ERROR',
+      });
+      return;
+    }
+    await deps.authService.requestPasswordReset(parsed.data.usernameOrEmail);
+    res.json({
+      ok: true,
+      message:
+        'If an active matching account exists, a single-use password reset token has been generated.',
+    });
+  });
+
+  router.post('/auth/reset-password', recoveryLimiter, async (req, res: Response) => {
+    const parsed = resetPasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: parsed.error.issues[0]?.message ?? 'Invalid reset payload',
+        code: 'VALIDATION_ERROR',
+      });
+      return;
+    }
+
+    try {
+      await deps.authService.resetPassword(parsed.data.token, parsed.data.newPassword);
+      clearSessionCookies(req, res);
+      res.json({
+        ok: true,
+        message: 'Password updated securely. All previous sessions have been logged out.',
+      });
+    } catch {
+      res.status(400).json({
+        error: 'Reset token is invalid, expired, or has already been used.',
+        code: 'INVALID_RESET_TOKEN',
+      });
+    }
+  });
+
+  router.post(
+    '/auth/change-password',
+    requireAuth,
+    requireRegistered,
+    requireCsrf,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const parsed = changePasswordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: parsed.error.issues[0]?.message ?? 'Invalid password change payload',
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+
+      try {
+        const session = await deps.authService.changePassword(
+          req.auth!.sub,
+          parsed.data.currentPassword,
+          parsed.data.newPassword,
+        );
+        setSessionCookies(req, res, session.refreshToken);
+        res.json({ token: session.token, user: session.user });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg === 'INVALID_CREDENTIALS') {
+          res.status(401).json({
+            error: 'Current password is incorrect',
+            code: 'INVALID_CREDENTIALS',
+          });
+          return;
+        }
+        res.status(400).json({ error: 'Could not change password', code: 'CHANGE_PASSWORD_FAILED' });
+      }
+    },
+  );
 
   router.get('/auth/me', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     const user = await deps.authService.getCurrentUser(req.auth!);
@@ -121,6 +306,70 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
     }
     res.json({ user });
   });
+
+  // RBAC Admin endpoints (strictly protected by role: 'admin')
+  router.patch(
+    '/admin/users/:id/access',
+    requireAuth,
+    requireRole('admin'),
+    requireCsrf,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const parsed = adminUpdateUserAccessSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: parsed.error.issues[0]?.message ?? 'Invalid access update payload',
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+      const targetId = String(req.params.id ?? '');
+      if (targetId === req.auth!.sub && parsed.data.isActive === false) {
+        res.status(400).json({
+          error: 'Admins cannot deactivate their own account',
+          code: 'INVALID_OPERATION',
+        });
+        return;
+      }
+      const updated = await deps.storage.updateUserAccess(targetId, parsed.data);
+      if (!updated) {
+        res.status(404).json({ error: 'User not found', code: 'NOT_FOUND' });
+        return;
+      }
+      if (parsed.data.isActive === false || parsed.data.role !== undefined) {
+        await deps.storage.revokeAllUserRefreshTokens(targetId, new Date());
+      }
+      const user = await deps.storage.findUserById(targetId);
+      res.json({
+        user: user
+          ? {
+              id: user.id,
+              username: user.username,
+              role: user.role,
+              isActive: user.isActive,
+            }
+          : null,
+      });
+    },
+  );
+
+  router.post(
+    '/admin/users/:id/reset-token',
+    requireAuth,
+    requireRole('admin'),
+    requireCsrf,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const targetId = String(req.params.id ?? '');
+      const issued = await deps.authService.adminIssuePasswordResetToken(targetId);
+      if (!issued) {
+        res.status(404).json({ error: 'User not found', code: 'NOT_FOUND' });
+        return;
+      }
+      res.status(201).json({
+        resetToken: issued.resetToken,
+        expiresAt: issued.expiresAt.toISOString(),
+      });
+    },
+  );
 
   // 13.2 User APIs
   router.get('/users/me', requireAuth, async (req: AuthenticatedRequest, res: Response) => {

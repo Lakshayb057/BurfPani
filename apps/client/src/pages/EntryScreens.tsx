@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { usernameRuleSchema } from '@barf-pani/shared';
+import { passwordRuleSchema, usernameRuleSchema } from '@barf-pani/shared';
 import { ArrowLeft } from 'lucide-react';
 import {
   ArcadeBackdrop,
@@ -8,6 +8,7 @@ import {
 import BarfPaniHomeScreen from '../components/BarfPaniHomeScreen';
 import { MascotPreview } from '../components/MascotPreview';
 import { useGame } from '../context/GameContext';
+import { apiClient } from '../services/apiClient';
 
 const SPLASH_SPLIT_PRELOAD = [
   '/images/logo-pani-left.png',
@@ -125,30 +126,67 @@ export function WelcomeScreen() {
 }
 
 export function AuthScreen() {
-  const { setScreen, login, register } = useGame();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const { setScreen, login, register, initialResetToken, clearInitialResetToken } = useGame();
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(
+    initialResetToken ? 'reset' : 'login',
+  );
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [resetToken, setResetToken] = useState(initialResetToken ?? '');
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (initialResetToken) {
+      setResetToken(initialResetToken);
+      setMode('reset');
+      clearInitialResetToken();
+    }
+  }, [initialResetToken, clearInitialResetToken]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    setNotice(null);
+
     if (mode === 'register') {
-      const check = usernameRuleSchema.safeParse(username);
-      if (!check.success) {
-        setError(check.error.issues[0]?.message ?? 'Invalid username');
+      const userCheck = usernameRuleSchema.safeParse(username);
+      if (!userCheck.success) {
+        setError(userCheck.error.issues[0]?.message ?? 'Invalid username');
+        return;
+      }
+      const passCheck = passwordRuleSchema.safeParse(password);
+      if (!passCheck.success) {
+        setError(passCheck.error.issues[0]?.message ?? 'Invalid password');
         return;
       }
     }
+
+    if (mode === 'reset') {
+      const passCheck = passwordRuleSchema.safeParse(password);
+      if (!passCheck.success) {
+        setError(passCheck.error.issues[0]?.message ?? 'Invalid new password');
+        return;
+      }
+    }
+
     setBusy(true);
     try {
       if (mode === 'login') {
         await login(username, password);
-      } else {
+      } else if (mode === 'register') {
         await register(username, email || undefined, password);
+      } else if (mode === 'forgot') {
+        const res = await apiClient.forgotPassword(username);
+        setNotice(res.message);
+      } else {
+        const res = await apiClient.resetPassword(resetToken, password);
+        setPassword('');
+        setResetToken('');
+        setNotice(res.message);
+        setMode('login');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed');
@@ -189,6 +227,7 @@ export function AuthScreen() {
                 onClick={() => {
                   setMode('login');
                   setError(null);
+                  setNotice(null);
                 }}
                 className={`flex-1 rounded-lg py-2 text-sm font-bold transition ${
                   mode === 'login' ? 'bg-cyan-400 text-slate-950 shadow' : 'text-slate-200 hover:text-white'
@@ -201,6 +240,7 @@ export function AuthScreen() {
                 onClick={() => {
                   setMode('register');
                   setError(null);
+                  setNotice(null);
                 }}
                 className={`flex-1 rounded-lg py-2 text-sm font-bold transition ${
                   mode === 'register' ? 'bg-cyan-400 text-slate-950 shadow' : 'text-slate-200 hover:text-white'
@@ -211,28 +251,34 @@ export function AuthScreen() {
             </div>
 
             <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-100">
-                  {mode === 'login' ? 'Username or Email' : 'Unique Username'}
-                </label>
-                <input
-                  required
-                  minLength={mode === 'register' ? 8 : 1}
-                  maxLength={mode === 'register' ? 24 : 64}
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder={
-                    mode === 'login' ? 'player_one@1 or email' : 'Min 8 chars, include _ @ . - !'
-                  }
-                  className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
-                />
-                {mode === 'register' && (
-                  <p className="mt-1 text-[11px] text-cyan-200/80">
-                    Must be unique, at least 8 characters, and contain a special character (e.g.{' '}
-                    <code>_</code>, <code>@</code>, <code>.</code>, <code>-</code>, <code>!</code>).
-                  </p>
-                )}
-              </div>
+              {mode !== 'reset' && (
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-100">
+                    {mode === 'login' || mode === 'forgot'
+                      ? 'Username or Email'
+                      : 'Unique Username'}
+                  </label>
+                  <input
+                    required
+                    minLength={mode === 'register' ? 8 : 1}
+                    maxLength={mode === 'register' ? 24 : 64}
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder={
+                      mode === 'register'
+                        ? 'Min 8 chars, include _ @ . - !'
+                        : 'player_one@1 or email'
+                    }
+                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                  {mode === 'register' && (
+                    <p className="mt-1 text-[11px] text-cyan-200/80">
+                      Must be unique, at least 8 characters, and contain a special character (e.g.{' '}
+                      <code>_</code>, <code>@</code>, <code>.</code>, <code>-</code>, <code>!</code>).
+                    </p>
+                  )}
+                </div>
+              )}
 
               {mode === 'register' && (
                 <div>
@@ -249,18 +295,65 @@ export function AuthScreen() {
                 </div>
               )}
 
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-100">Password</label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
-                />
-              </div>
+              {mode === 'reset' && (
+                <div>
+                  <label className="mb-1.5 block text-xs font-semibold text-slate-100">
+                    One-Time Reset Token
+                  </label>
+                  <input
+                    required
+                    minLength={20}
+                    value={resetToken}
+                    onChange={(e) => setResetToken(e.target.value)}
+                    placeholder="Paste your single-use reset token"
+                    className="glass-input w-full rounded-xl px-3.5 py-2.5 font-mono text-xs"
+                  />
+                </div>
+              )}
+
+              {mode !== 'forgot' && (
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <label className="text-xs font-semibold text-slate-100">
+                      {mode === 'reset' ? 'New Password' : 'Password'}
+                    </label>
+                    {mode === 'login' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('forgot');
+                          setError(null);
+                          setNotice(null);
+                        }}
+                        className="text-[11px] font-bold text-cyan-300 hover:underline"
+                      >
+                        Forgot password?
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="password"
+                    required
+                    minLength={mode === 'login' ? 1 : 8}
+                    maxLength={128}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                  {(mode === 'register' || mode === 'reset') && (
+                    <p className="mt-1 text-[11px] text-cyan-200/80">
+                      Minimum 8 characters with at least one letter and one number.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {notice && (
+                <div className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3 py-2 text-xs text-emerald-200">
+                  {notice}
+                </div>
+              )}
 
               {error && (
                 <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
@@ -273,8 +366,59 @@ export function AuthScreen() {
                 disabled={busy}
                 className="w-full rounded-xl bg-gradient-to-r from-cyan-400 to-sky-500 py-3 text-sm font-black text-slate-950 shadow-lg shadow-cyan-500/20 hover:brightness-110 disabled:opacity-50"
               >
-                {busy ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}
+                {busy
+                  ? 'Please wait...'
+                  : mode === 'login'
+                    ? 'Sign In'
+                    : mode === 'register'
+                      ? 'Create Account'
+                      : mode === 'forgot'
+                        ? 'Request Password Reset'
+                        : 'Set New Password'}
               </button>
+
+              {mode === 'forgot' && (
+                <div className="flex items-center justify-between text-xs text-slate-300">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('reset');
+                      setError(null);
+                      setNotice(null);
+                    }}
+                    className="font-bold text-cyan-300 hover:underline"
+                  >
+                    Have a reset token? Enter it
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('login');
+                      setError(null);
+                      setNotice(null);
+                    }}
+                    className="hover:text-white"
+                  >
+                    Back to Login
+                  </button>
+                </div>
+              )}
+
+              {mode === 'reset' && (
+                <div className="text-right text-xs text-slate-300">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('login');
+                      setError(null);
+                      setNotice(null);
+                    }}
+                    className="font-bold text-cyan-300 hover:underline"
+                  >
+                    Back to Login
+                  </button>
+                </div>
+              )}
             </form>
           </div>
         </div>

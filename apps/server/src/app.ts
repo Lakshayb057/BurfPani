@@ -4,11 +4,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
-import express, { type Express } from 'express';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import { Server as SocketIOServer } from 'socket.io';
 import type { ClientToServerEvents, ServerToClientEvents } from '@barf-pani/shared';
 import { env } from './config/env.js';
+import {
+  createCorsOriginDelegate,
+  extraSecurityHeadersMiddleware,
+  isOriginAllowed,
+  sanitizeInputMiddleware,
+} from './middleware/securityMiddleware.js';
 import { AuthService } from './modules/auth/AuthService.js';
 import { MatchManager } from './modules/game/MatchManager.js';
 import { MatchmakingManager } from './modules/matchmaking/MatchmakingManager.js';
@@ -45,35 +51,51 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
       : new MemoryStorage());
 
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  app.use(extraSecurityHeadersMiddleware);
   app.use(
     helmet({
       crossOriginResourcePolicy: false,
+      referrerPolicy: { policy: 'no-referrer' },
+      frameguard: { action: 'deny' },
       contentSecurityPolicy: {
         directives: {
           ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+          'default-src': ["'self'"],
+          'script-src': ["'self'"],
+          'style-src': ["'self'", "'unsafe-inline'"],
           'img-src': ["'self'", 'data:', 'blob:'],
           'media-src': ["'self'", 'data:', 'blob:'],
-          'connect-src': ["'self'", 'ws:', 'wss:', 'http:', 'https:'],
+          'connect-src': ["'self'", 'ws:', 'wss:'],
           'worker-src': ["'self'", 'blob:'],
+          'object-src': ["'none'"],
+          'base-uri': ["'self'"],
+          'form-action': ["'self'"],
+          'frame-ancestors': ["'none'"],
         },
       },
     }),
   );
-  app.use(
-    cors({
-      origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN.split(','),
-      credentials: true,
-    }),
-  );
-  app.use(express.json({ limit: '1mb' }));
+  app.use(cors(createCorsOriginDelegate(env.CORS_ORIGIN, env.NODE_ENV)));
+  app.use(express.json({ limit: '100kb' }));
+  app.use(sanitizeInputMiddleware);
   app.use(cookieParser());
 
   const httpServer = http.createServer(app);
   const io: TypedIO = new SocketIOServer<ClientToServerEvents, ServerToClientEvents>(httpServer, {
     cors: {
-      origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN.split(','),
+      origin: true,
       credentials: true,
+    },
+    allowRequest: (req, callback) => {
+      const origin = req.headers.origin;
+      const host = req.headers.host;
+      if (!isOriginAllowed(origin, host, env.CORS_ORIGIN, env.NODE_ENV)) {
+        callback('Origin not allowed', false);
+        return;
+      }
+      callback(null, true);
     },
     pingInterval: 15000,
     pingTimeout: 20000,
@@ -173,6 +195,22 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
       res.sendFile(clientIndexHtml);
     });
   }
+
+  // Global error handler — never expose internal stack traces or DB internals to clients
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const status =
+      typeof (err as { status?: unknown })?.status === 'number'
+        ? (err as { status: number }).status
+        : 500;
+    if (status === 400 && err instanceof SyntaxError) {
+      res.status(400).json({ error: 'Malformed JSON payload', code: 'INVALID_JSON' });
+      return;
+    }
+    res.status(status >= 400 && status < 600 ? status : 500).json({
+      error: status < 500 ? 'Request rejected' : 'Internal server error',
+      code: status < 500 ? 'BAD_REQUEST' : 'INTERNAL_ERROR',
+    });
+  });
 
   return {
     app,

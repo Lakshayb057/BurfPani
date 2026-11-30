@@ -1,10 +1,14 @@
 import mongoose, { Schema, type Document } from 'mongoose';
-import type { MascotColorId } from '@barf-pani/shared';
+import type { MascotColorId, UserRole } from '@barf-pani/shared';
 
 export interface UserDocument extends Document {
   username: string;
   email?: string;
   passwordHash?: string;
+  role: UserRole;
+  isActive: boolean;
+  tokenVersion: number;
+  passwordChangedAt?: Date;
   profile: {
     avatar?: string;
     createdAt: Date;
@@ -30,7 +34,16 @@ const userSchema = new Schema<UserDocument>(
   {
     username: { type: String, required: true, trim: true },
     email: { type: String, trim: true, lowercase: true },
-    passwordHash: { type: String },
+    passwordHash: { type: String, select: false },
+    role: {
+      type: String,
+      enum: ['player', 'moderator', 'admin'],
+      default: 'player',
+      required: true,
+    },
+    isActive: { type: Boolean, default: true, required: true },
+    tokenVersion: { type: Number, default: 0, required: true },
+    passwordChangedAt: { type: Date },
     profile: {
       avatar: { type: String },
       createdAt: { type: Date, default: Date.now },

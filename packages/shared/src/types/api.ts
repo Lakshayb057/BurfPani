@@ -6,10 +6,14 @@ import type {
   Team,
 } from './game.js';
 
+export type UserRole = 'player' | 'moderator' | 'admin';
+
 export interface UserProfile {
   id: string;
   username: string;
   email?: string;
+  role: UserRole;
+  isActive: boolean;
   isGuest: boolean;
   avatar?: string;
   customization: MascotCustomization;

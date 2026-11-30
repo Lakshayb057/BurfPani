@@ -6,15 +6,37 @@ import {
   type MatchEventRecord,
   type MatchHistoryItem,
   type MatchResultsPayload,
+  type UserRole,
 } from '@barf-pani/shared';
 import type {
+  CreatePasswordResetTokenInput,
+  CreateRefreshTokenInput,
   CreateUserInput,
   IStorageRepository,
+  RefreshTokenRecord,
   StoredUserRecord,
 } from './StorageRepository.js';
 
+interface StoredResetTokenRecord {
+  userId: string;
+  tokenHash: string;
+  expiresAt: Date;
+  usedAt?: Date;
+}
+
+function stripSecretFields(record: StoredUserRecord): StoredUserRecord {
+  const { passwordHash: _omitted, ...safe } = record;
+  return {
+    ...safe,
+    customization: { ...record.customization },
+    statistics: { ...record.statistics },
+  };
+}
+
 export class MemoryStorage implements IStorageRepository {
   private users = new Map<string, StoredUserRecord>();
+  private refreshTokens = new Map<string, RefreshTokenRecord>();
+  private resetTokens = new Map<string, StoredResetTokenRecord>();
   private matches = new Map<string, MatchResultsPayload>();
   private matchOrder: string[] = [];
   private events = new Map<string, MatchEventRecord[]>();
@@ -25,6 +47,8 @@ export class MemoryStorage implements IStorageRepository {
 
   async close(): Promise<void> {
     this.users.clear();
+    this.refreshTokens.clear();
+    this.resetTokens.clear();
     this.matches.clear();
     this.matchOrder = [];
     this.events.clear();
@@ -48,6 +72,9 @@ export class MemoryStorage implements IStorageRepository {
       id: crypto.randomUUID(),
       username: input.username,
       email: lowerEmail,
+      role: input.role ?? 'player',
+      isActive: true,
+      tokenVersion: 0,
       passwordHash: input.passwordHash,
       customization: { ...DEFAULT_CUSTOMIZATION },
       statistics: {
@@ -63,24 +90,34 @@ export class MemoryStorage implements IStorageRepository {
       updatedAt: now,
     };
     this.users.set(record.id, record);
-    return record;
+    return stripSecretFields(record);
   }
 
   async findUserById(id: string): Promise<StoredUserRecord | null> {
-    return this.users.get(id) ?? null;
+    const u = this.users.get(id);
+    return u ? stripSecretFields(u) : null;
   }
 
-  async findUserByUsernameOrEmail(identifier: string): Promise<StoredUserRecord | null> {
+  async findUserAuthRecordById(id: string): Promise<StoredUserRecord | null> {
+    const u = this.users.get(id);
+    return u ? { ...u } : null;
+  }
+
+  async findUserAuthRecordByUsernameOrEmail(identifier: string): Promise<StoredUserRecord | null> {
     const normalized = identifier.trim().toLowerCase();
     for (const user of this.users.values()) {
       if (
         user.username.toLowerCase() === normalized ||
         (user.email && user.email.toLowerCase() === normalized)
       ) {
-        return user;
+        return { ...user };
       }
     }
     return null;
+  }
+
+  async findUserByUsernameOrEmail(identifier: string): Promise<StoredUserRecord | null> {
+    return this.findUserAuthRecordByUsernameOrEmail(identifier);
   }
 
   async updateUserProfile(
@@ -103,7 +140,7 @@ export class MemoryStorage implements IStorageRepository {
       user.avatar = patch.avatar;
     }
     user.updatedAt = new Date();
-    return user;
+    return stripSecretFields(user);
   }
 
   async updateUserCustomization(
@@ -119,7 +156,130 @@ export class MemoryStorage implements IStorageRepository {
       user.customization.paniColor = customization.paniColor;
     }
     user.updatedAt = new Date();
-    return user;
+    return stripSecretFields(user);
+  }
+
+  async updateUserPasswordHash(
+    id: string,
+    passwordHash: string,
+    incrementTokenVersion = true,
+  ): Promise<StoredUserRecord | null> {
+    const user = this.users.get(id);
+    if (!user) return null;
+    user.passwordHash = passwordHash;
+    user.passwordChangedAt = new Date();
+    if (incrementTokenVersion) {
+      user.tokenVersion += 1;
+    }
+    user.updatedAt = new Date();
+    return stripSecretFields(user);
+  }
+
+  async updateUserAccess(
+    id: string,
+    patch: { role?: UserRole; isActive?: boolean },
+  ): Promise<StoredUserRecord | null> {
+    const user = this.users.get(id);
+    if (!user) return null;
+    if (patch.role !== undefined) {
+      user.role = patch.role;
+      user.tokenVersion += 1;
+    }
+    if (patch.isActive !== undefined) {
+      user.isActive = patch.isActive;
+      if (!patch.isActive) {
+        user.tokenVersion += 1;
+      }
+    }
+    user.updatedAt = new Date();
+    return stripSecretFields(user);
+  }
+
+  async incrementTokenVersion(id: string): Promise<number> {
+    const user = this.users.get(id);
+    if (!user) return 0;
+    user.tokenVersion += 1;
+    user.updatedAt = new Date();
+    return user.tokenVersion;
+  }
+
+  async saveRefreshToken(input: CreateRefreshTokenInput): Promise<void> {
+    this.refreshTokens.set(input.tokenHash, {
+      userId: input.userId,
+      tokenHash: input.tokenHash,
+      familyId: input.familyId,
+      expiresAt: input.expiresAt,
+      createdAt: new Date(),
+    });
+  }
+
+  async findRefreshTokenByHash(tokenHash: string): Promise<RefreshTokenRecord | null> {
+    return this.refreshTokens.get(tokenHash) ?? null;
+  }
+
+  async consumeRefreshToken(
+    tokenHash: string,
+    replacedByHash: string,
+    now: Date,
+  ): Promise<boolean> {
+    const rec = this.refreshTokens.get(tokenHash);
+    if (!rec || rec.revokedAt || rec.expiresAt.getTime() <= now.getTime()) {
+      return false;
+    }
+    rec.revokedAt = now;
+    rec.replacedByHash = replacedByHash;
+    return true;
+  }
+
+  async revokeRefreshTokenByHash(tokenHash: string, now: Date): Promise<void> {
+    const rec = this.refreshTokens.get(tokenHash);
+    if (rec && !rec.revokedAt) {
+      rec.revokedAt = now;
+    }
+  }
+
+  async revokeRefreshTokenFamily(familyId: string, now: Date): Promise<void> {
+    for (const rec of this.refreshTokens.values()) {
+      if (rec.familyId === familyId && !rec.revokedAt) {
+        rec.revokedAt = now;
+      }
+    }
+  }
+
+  async revokeAllUserRefreshTokens(userId: string, now: Date): Promise<void> {
+    for (const rec of this.refreshTokens.values()) {
+      if (rec.userId === userId && !rec.revokedAt) {
+        rec.revokedAt = now;
+      }
+    }
+  }
+
+  async createPasswordResetToken(input: CreatePasswordResetTokenInput): Promise<void> {
+    this.resetTokens.set(input.tokenHash, {
+      userId: input.userId,
+      tokenHash: input.tokenHash,
+      expiresAt: input.expiresAt,
+    });
+  }
+
+  async consumePasswordResetToken(
+    tokenHash: string,
+    now: Date,
+  ): Promise<{ userId: string } | null> {
+    const rec = this.resetTokens.get(tokenHash);
+    if (!rec || rec.usedAt || rec.expiresAt.getTime() <= now.getTime()) {
+      return null;
+    }
+    rec.usedAt = now;
+    return { userId: rec.userId };
+  }
+
+  async invalidateUserPasswordResetTokens(userId: string, now: Date): Promise<void> {
+    for (const rec of this.resetTokens.values()) {
+      if (rec.userId === userId && !rec.usedAt) {
+        rec.usedAt = now;
+      }
+    }
   }
 
   async saveMatchResults(

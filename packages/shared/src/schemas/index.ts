@@ -38,30 +38,81 @@ export const usernameRuleSchema = z
     'Username must include at least one special character (such as _ or @)',
   );
 
-export const registerSchema = z.object({
-  username: usernameRuleSchema,
-  email: z.string().trim().email('Invalid email address').optional().or(z.literal('')),
-  password: z.string().min(6, 'Password must be at least 6 characters').max(128),
-});
+export const passwordRuleSchema = z
+  .string()
+  .min(8, 'Password must be at least 8 characters')
+  .max(128, 'Password must be at most 128 characters')
+  .regex(/[a-zA-Z]/, 'Password must include at least one letter')
+  .regex(/[0-9]/, 'Password must include at least one number');
 
-export const loginSchema = z.object({
-  usernameOrEmail: z.string().trim().min(1, 'Username or email is required'),
-  password: z.string().min(1, 'Password is required'),
-});
+export const registerSchema = z
+  .object({
+    username: usernameRuleSchema,
+    email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .email('Invalid email address')
+      .optional()
+      .or(z.literal('')),
+    password: passwordRuleSchema,
+  })
+  .strict();
 
-export const guestAuthSchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .min(2, 'Display name must be at least 2 characters')
-    .max(20, 'Display name must be at most 20 characters')
-    .regex(/^[a-zA-Z0-9_ ]+$/, 'Display name may only contain letters, numbers, spaces, and _'),
-});
+export const loginSchema = z
+  .object({
+    usernameOrEmail: z.string().trim().min(1, 'Username or email is required').max(128),
+    password: z.string().min(1, 'Password is required').max(128),
+  })
+  .strict();
 
-export const updateProfileSchema = z.object({
-  username: usernameRuleSchema.optional(),
-  avatar: z.string().max(64).optional(),
-});
+export const guestAuthSchema = z
+  .object({
+    username: z
+      .string()
+      .trim()
+      .min(2, 'Display name must be at least 2 characters')
+      .max(20, 'Display name must be at most 20 characters')
+      .regex(/^[a-zA-Z0-9_ ]+$/, 'Display name may only contain letters, numbers, spaces, and _'),
+  })
+  .strict();
+
+export const forgotPasswordSchema = z
+  .object({
+    usernameOrEmail: z.string().trim().min(1, 'Username or email is required').max(128),
+  })
+  .strict();
+
+export const resetPasswordSchema = z
+  .object({
+    token: z.string().trim().min(20, 'Reset token is invalid').max(256),
+    newPassword: passwordRuleSchema,
+  })
+  .strict();
+
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Current password is required').max(128),
+    newPassword: passwordRuleSchema,
+  })
+  .strict();
+
+export const updateProfileSchema = z
+  .object({
+    username: usernameRuleSchema.optional(),
+    avatar: z.string().max(64).optional(),
+  })
+  .strict();
+
+export const adminUpdateUserAccessSchema = z
+  .object({
+    role: z.enum(['player', 'moderator', 'admin']).optional(),
+    isActive: z.boolean().optional(),
+  })
+  .strict()
+  .refine((v) => v.role !== undefined || v.isActive !== undefined, {
+    message: 'At least one field (role or isActive) is required',
+  });
 
 export const customizationSchema = z.object({
   barfColor: mascotColorSchema.optional(),

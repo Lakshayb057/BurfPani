@@ -9,6 +9,8 @@ function makeUser(id: string, username = `user_${id}`): UserProfile {
   return {
     id,
     username,
+    role: 'player',
+    isActive: true,
     isGuest: false,
     customization: { ...DEFAULT_CUSTOMIZATION },
     statistics: {
