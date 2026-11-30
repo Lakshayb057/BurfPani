@@ -1,4 +1,5 @@
 import type {
+  AdminOverviewResponse,
   AuthResponse,
   GlobalLeaderboardEntry,
   MapDefinition,
@@ -10,7 +11,9 @@ import type {
   RoomInfo,
   RoomSettings,
   RoomVisibility,
+  Team,
   UserProfile,
+  UserRole,
   UserStatistics,
 } from '@barf-pani/shared';
 
@@ -257,5 +260,63 @@ export const apiClient = {
 
   getMaps(): Promise<{ maps: MapDefinition[]; colors: MascotColorSpec[] }> {
     return request<{ maps: MapDefinition[]; colors: MascotColorSpec[] }>('/maps');
+  },
+
+  // Superadmin / Admin Command Center APIs
+  getAdminOverview(): Promise<AdminOverviewResponse> {
+    return request<AdminOverviewResponse>('/admin/overview');
+  },
+
+  adminForceStartRoom(code: string): Promise<{ ok: boolean; matchId: string; roomCode: string }> {
+    return request<{ ok: boolean; matchId: string; roomCode: string }>(
+      `/admin/rooms/${encodeURIComponent(code)}/force-start`,
+      { method: 'POST' },
+    );
+  },
+
+  adminTriggerSpeedBoost(code: string, team: Team): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/admin/rooms/${encodeURIComponent(code)}/speed-boost`, {
+      method: 'POST',
+      body: JSON.stringify({ team }),
+    });
+  },
+
+  adminForceEndMatch(code: string, winningTeam: Team): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/admin/rooms/${encodeURIComponent(code)}/force-end`, {
+      method: 'POST',
+      body: JSON.stringify({ winningTeam }),
+    });
+  },
+
+  adminCloseRoom(code: string): Promise<{ ok: boolean; removedPlayers: number }> {
+    return request<{ ok: boolean; removedPlayers: number }>(
+      `/admin/rooms/${encodeURIComponent(code)}/close`,
+      { method: 'POST' },
+    );
+  },
+
+  adminKickPlayer(userId: string): Promise<{ ok: boolean }> {
+    return request<{ ok: boolean }>(`/admin/players/${encodeURIComponent(userId)}/kick`, {
+      method: 'POST',
+    });
+  },
+
+  adminUpdateUserAccess(
+    userId: string,
+    patch: { role?: Exclude<UserRole, 'superadmin'>; isActive?: boolean },
+  ): Promise<{ user: { id: string; username: string; role: UserRole; isActive: boolean } | null }> {
+    return request(`/admin/users/${encodeURIComponent(userId)}/access`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  },
+
+  adminIssueResetToken(
+    userId: string,
+  ): Promise<{ resetToken: string; expiresAt: string }> {
+    return request<{ resetToken: string; expiresAt: string }>(
+      `/admin/users/${encodeURIComponent(userId)}/reset-token`,
+      { method: 'POST' },
+    );
   },
 };

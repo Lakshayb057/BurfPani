@@ -94,6 +94,8 @@ export function buildScreenUrl(
       return `/history${query()}`;
     case 'leaderboard':
       return `/leaderboard${query()}`;
+    case 'admin':
+      return `/admin${query()}`;
   }
 }
 
@@ -117,6 +119,7 @@ export function parseRouteFromLocation(pathname: string): ParsedAppRoute {
   if (head === 'matchmaking') return { screen: 'matchmaking' };
   if (head === 'history') return { screen: 'history' };
   if (head === 'leaderboard') return { screen: 'leaderboard' };
+  if (head === 'admin' || head === 'command-center') return { screen: 'admin' };
 
   if (head === 'join-room' || head === 'join' || head === 'room' || head === 'lobby') {
     if (second && ROOM_CODE_REGEX.test(second)) {
@@ -131,3 +134,4 @@ export function parseRouteFromLocation(pathname: string): ParsedAppRoute {
 
   return { screen: 'welcome' };
 }
+

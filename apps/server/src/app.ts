@@ -157,6 +157,8 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
       userService,
       roomManager,
       matchmakingManager,
+      matchManager,
+      io,
       storage,
       enableRateLimit: options.enableRateLimit,
     }),

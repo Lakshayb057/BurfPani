@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {
   DEFAULT_CUSTOMIZATION,
+  type AdminRecentMatchSummary,
   type GlobalLeaderboardEntry,
   type MascotCustomization,
   type MatchEventRecord,
@@ -364,5 +365,32 @@ export class MemoryStorage implements IStorageRepository {
       barfColor: user.customization.barfColor,
       paniColor: user.customization.paniColor,
     }));
+  }
+
+  async listAllUsers(limit = 200): Promise<StoredUserRecord[]> {
+    return Array.from(this.users.values())
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, limit)
+      .map((u) => stripSecretFields(u));
+  }
+
+  async listRecentMatches(limit = 50): Promise<AdminRecentMatchSummary[]> {
+    const items: AdminRecentMatchSummary[] = [];
+    for (const matchId of this.matchOrder.slice(0, limit)) {
+      const m = this.matches.get(matchId);
+      if (!m) continue;
+      items.push({
+        matchId: m.matchId,
+        roomCode: m.roomCode,
+        mapId: m.mapId,
+        winningTeam: m.winningTeam,
+        reason: m.reason,
+        durationSec: m.durationSec,
+        playerCount: m.players.length,
+        startedAt: m.startedAt,
+        endedAt: m.endedAt,
+      });
+    }
+    return items;
   }
 }

@@ -25,6 +25,7 @@ import {
   MatchHistoryScreen,
   MatchResultsScreen,
 } from './pages/StatsAndResultsPages';
+import { SuperadminDashboard } from './pages/SuperadminDashboard';
 
 function ScreenRouter() {
   const { screen, bannerError, clearError } = useGame();
@@ -61,6 +62,7 @@ function ScreenRouter() {
       {screen === 'results' && <MatchResultsScreen />}
       {screen === 'history' && <MatchHistoryScreen />}
       {screen === 'leaderboard' && <LeaderboardScreen />}
+      {screen === 'admin' && <SuperadminDashboard />}
     </>
   );
 

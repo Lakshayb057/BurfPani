@@ -66,6 +66,53 @@ export class AuthService {
     this.onPasswordResetToken = hook;
   }
 
+  async ensureSuperadminSeeded(
+    username = process.env.SUPERADMIN_USERNAME?.trim() || 'Superlucky@burf.pani',
+    password = process.env.SUPERADMIN_PASSWORD || 'Lakshay@123',
+  ): Promise<void> {
+    const existing = await this.storage.findUserAuthRecordByUsernameOrEmail(username);
+    if (!existing) {
+      const passwordHash = await hashPassword(password);
+      await this.storage.createUser({
+        username,
+        passwordHash,
+        role: 'superadmin',
+      });
+      return;
+    }
+
+    if (existing.role !== 'superadmin' || !existing.isActive) {
+      await this.storage.updateUserAccess(existing.id, {
+        role: 'superadmin',
+        isActive: true,
+      });
+    }
+
+    const check = await verifyPassword(password, existing.passwordHash);
+    if (!check.valid || check.needsRehash) {
+      const upgradedHash = await hashPassword(password);
+      await this.storage.updateUserPasswordHash(existing.id, upgradedHash, false);
+    }
+  }
+
+  getActiveGuestProfiles(): UserProfile[] {
+    return Array.from(this.guestProfiles.values()).map((g) => ({
+      ...g,
+      customization: { ...g.customization },
+      statistics: { ...g.statistics },
+    }));
+  }
+
+  kickGuestSession(guestId: string): boolean {
+    const existed = this.guestProfiles.delete(guestId);
+    for (const [tokenHash, entry] of this.guestRefreshTokens.entries()) {
+      if (entry.userId === guestId) {
+        this.guestRefreshTokens.delete(tokenHash);
+      }
+    }
+    return existed;
+  }
+
   async register(input: {
     username: string;
     email?: string;
@@ -419,7 +466,9 @@ export class AuthService {
     }
     const roleValue = (decoded as { role?: unknown }).role;
     const role: UserRole =
-      roleValue === 'admin' || roleValue === 'moderator' ? roleValue : 'player';
+      roleValue === 'superadmin' || roleValue === 'admin' || roleValue === 'moderator'
+        ? roleValue
+        : 'player';
     const tvValue = (decoded as { tv?: unknown }).tv;
     return {
       sub: decoded.sub,

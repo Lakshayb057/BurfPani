@@ -322,6 +322,27 @@ export class RoomManager {
     return list.sort((a, b) => b.playerCount - a.playerCount);
   }
 
+  getAllInternalRooms(): InternalRoom[] {
+    return Array.from(this.roomsByCode.values())
+      .filter((r) => r.status !== 'closed')
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  }
+
+  forceCloseRoom(roomCodeRaw: string): { roomCode: string; playerIds: string[] } | null {
+    const roomCode = roomCodeRaw.trim().toUpperCase();
+    const room = this.roomsByCode.get(roomCode);
+    if (!room) return null;
+    const playerIds = Array.from(room.players.keys());
+    for (const userId of playerIds) {
+      this.userRoomMap.delete(userId);
+    }
+    room.players.clear();
+    room.autoStartAt = null;
+    room.status = 'closed';
+    this.roomsByCode.delete(roomCode);
+    return { roomCode, playerIds };
+  }
+
   setRoomStatus(roomCode: string, status: RoomStatus): RoomInfo | null {
     const room = this.roomsByCode.get(roomCode);
     if (!room) return null;

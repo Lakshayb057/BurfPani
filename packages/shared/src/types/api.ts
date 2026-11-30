@@ -3,10 +3,11 @@ import type {
   MascotCustomization,
   MapId,
   MatchResultsPayload,
+  RoomStatus,
   Team,
 } from './game.js';
 
-export type UserRole = 'player' | 'moderator' | 'admin';
+export type UserRole = 'player' | 'moderator' | 'admin' | 'superadmin';
 
 export interface UserProfile {
   id: string;
@@ -74,3 +75,87 @@ export interface ApiErrorResponse {
 }
 
 export type MatchResultResponse = MatchResultsPayload;
+
+export interface AdminRoomPlayerSummary {
+  userId: string;
+  username: string;
+  isGuest: boolean;
+  isHost: boolean;
+  isReady: boolean;
+  connected: boolean;
+  team?: Team;
+  state?: string;
+  freezes?: number;
+  rescues?: number;
+  score?: number;
+}
+
+export interface AdminRoomSummary {
+  id: string;
+  roomCode: string;
+  visibility: 'public' | 'private';
+  status: RoomStatus;
+  hostId: string;
+  hostUsername: string;
+  mapId: MapId | 'random';
+  maxPlayers: number;
+  minPlayers: number;
+  matchDurationSec: number;
+  playerCount: number;
+  players: AdminRoomPlayerSummary[];
+  activeMatch?: {
+    matchId: string;
+    remainingSec: number;
+    barfActive: number;
+    paniActive: number;
+    paniFrozen: number;
+    speedBoostTeam: Team | null;
+  };
+  createdAt: string;
+}
+
+export interface AdminGuestSummary {
+  id: string;
+  username: string;
+  roomCode: string | null;
+  customization: MascotCustomization;
+  createdAt: string;
+}
+
+export interface AdminUserSummary {
+  id: string;
+  username: string;
+  email?: string;
+  role: UserRole;
+  isActive: boolean;
+  customization: MascotCustomization;
+  statistics: UserStatistics;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminRecentMatchSummary {
+  matchId: string;
+  roomCode: string;
+  mapId: MapId;
+  winningTeam: Team;
+  reason: string;
+  durationSec: number;
+  playerCount: number;
+  startedAt: string;
+  endedAt: string;
+}
+
+export interface AdminOverviewResponse {
+  counts: {
+    totalRooms: number;
+    liveMatches: number;
+    activeGuests: number;
+    registeredUsers: number;
+  };
+  rooms: AdminRoomSummary[];
+  guests: AdminGuestSummary[];
+  users: AdminUserSummary[];
+  recentMatches: AdminRecentMatchSummary[];
+  serverTime: string;
+}

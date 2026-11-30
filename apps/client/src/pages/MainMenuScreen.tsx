@@ -9,6 +9,7 @@ import {
   Trophy,
   Settings,
   LogOut,
+  Crown,
 } from 'lucide-react';
 import { ArcadeBackdrop, BrandTitle } from '../components/ArcadeDecor';
 import { MascotPreview } from '../components/MascotPreview';
@@ -44,6 +45,15 @@ export function MainMenuScreen() {
           </div>
 
           <div className="flex items-center gap-3">
+            {(user.role === 'superadmin' || user.role === 'admin') && (
+              <button
+                onClick={() => setScreen('admin')}
+                className="flex items-center gap-1.5 rounded-xl border border-amber-400/50 bg-amber-400/20 px-3 py-2 text-xs font-black text-amber-200 shadow-lg shadow-amber-500/10 transition hover:bg-amber-400/30"
+              >
+                <Crown className="h-4 w-4 text-amber-300" />
+                Command Center
+              </button>
+            )}
             <div className="glass-subcard flex items-center gap-2.5 rounded-xl px-3 py-1.5">
               <MascotPreview
                 mascot="pani"

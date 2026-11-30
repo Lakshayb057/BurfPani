@@ -109,6 +109,18 @@ export const adminUpdateUserAccessSchema = z
     message: 'At least one field (role or isActive) is required',
   });
 
+export const adminSpeedBoostSchema = z
+  .object({
+    team: z.enum(['barf', 'pani']),
+  })
+  .strict();
+
+export const adminForceEndSchema = z
+  .object({
+    winningTeam: z.enum(['barf', 'pani']),
+  })
+  .strict();
+
 export const customizationSchema = z.object({
   barfColor: mascotColorSchema.optional(),
   paniColor: mascotColorSchema.optional(),

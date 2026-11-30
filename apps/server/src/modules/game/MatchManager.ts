@@ -330,6 +330,80 @@ export class MatchManager {
     this.activeMatches.delete(roomCode);
   }
 
+  forceStartMatch(roomCodeRaw: string): ActiveMatchState {
+    const roomCode = roomCodeRaw.trim().toUpperCase();
+    const room = this.roomManager.getInternalRoom(roomCode);
+    if (!room || room.status === 'closed') {
+      throw new Error('ROOM_NOT_FOUND');
+    }
+    if (room.status === 'playing' && this.activeMatches.has(roomCode)) {
+      throw new Error('MATCH_ALREADY_RUNNING');
+    }
+    const connectedPlayers = Array.from(room.players.values()).filter((p) => p.connected);
+    if (connectedPlayers.length < 2) {
+      throw new Error('NOT_ENOUGH_PLAYERS');
+    }
+    for (const p of connectedPlayers) {
+      p.isReady = true;
+      p.state = 'ready';
+    }
+    return this.startMatch(roomCode, room.hostId);
+  }
+
+  triggerAdminSpeedBoost(roomCodeRaw: string, team: Team, durationMs = 5000): boolean {
+    const roomCode = roomCodeRaw.trim().toUpperCase();
+    const match = this.activeMatches.get(roomCode);
+    if (!match || match.ended) return false;
+    const now = Date.now();
+    match.speedBoostTeam = team;
+    match.speedBoostEndsAt = now + durationMs;
+    this.broadcaster.onSnapshot(roomCode, this.gameEngine.buildSnapshot(match, now));
+    return true;
+  }
+
+  forceEndMatch(roomCodeRaw: string, winningTeam: Team): boolean {
+    const roomCode = roomCodeRaw.trim().toUpperCase();
+    const match = this.activeMatches.get(roomCode);
+    if (!match || match.ended) return false;
+    this.gameEngine.finishMatch(match, winningTeam, 'timer_expired', Date.now(), {
+      onSnapshot: this.broadcaster.onSnapshot,
+      onTimer: this.broadcaster.onTimer,
+      onLeaderboard: this.broadcaster.onLeaderboard,
+      onFreeze: this.broadcaster.onFreeze,
+      onRescue: this.broadcaster.onRescue,
+      onMatchEnd: (code, results, endedMatch) => this.handleMatchEnded(code, results, endedMatch),
+    });
+    return true;
+  }
+
+  kickPlayerFromMatch(roomCodeRaw: string, userId: string): void {
+    const roomCode = roomCodeRaw.trim().toUpperCase();
+    const match = this.activeMatches.get(roomCode);
+    if (!match || match.ended) return;
+    const player = match.players.get(userId);
+    if (!player) return;
+    player.connected = false;
+    player.permanentlyDisconnected = true;
+    const timer = match.reconnectTimers.get(userId);
+    if (timer) {
+      clearTimeout(timer);
+      match.reconnectTimers.delete(userId);
+    }
+    const victory = this.gameEngine.evaluateVictory(match, Date.now());
+    if (victory) {
+      this.gameEngine.finishMatch(match, victory.winningTeam, victory.reason, Date.now(), {
+        onSnapshot: this.broadcaster.onSnapshot,
+        onTimer: this.broadcaster.onTimer,
+        onLeaderboard: this.broadcaster.onLeaderboard,
+        onFreeze: this.broadcaster.onFreeze,
+        onRescue: this.broadcaster.onRescue,
+        onMatchEnd: (code, results, endedMatch) => this.handleMatchEnded(code, results, endedMatch),
+      });
+    } else {
+      this.broadcaster.onSnapshot(roomCode, this.gameEngine.buildSnapshot(match, Date.now()));
+    }
+  }
+
   private handleMatchEnded(
     roomCode: string,
     results: MatchResultsPayload,

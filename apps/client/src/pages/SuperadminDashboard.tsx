@@ -1,0 +1,865 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  Ban,
+  CheckCircle2,
+  Copy,
+  Crown,
+  Flame,
+  Gamepad2,
+  KeyRound,
+  LogOut,
+  Play,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  Snowflake,
+  Trash2,
+  Trophy,
+  UserCheck,
+  UserMinus,
+  Users,
+  Zap,
+} from 'lucide-react';
+import type { AdminOverviewResponse, Team, UserRole } from '@barf-pani/shared';
+import { ArcadeBackdrop } from '../components/ArcadeDecor';
+import { useGame } from '../context/GameContext';
+import { apiClient } from '../services/apiClient';
+
+type AdminTab = 'rooms' | 'guests' | 'users' | 'matches';
+
+export function SuperadminDashboard() {
+  const { user, setScreen, logout } = useGame();
+  const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [tab, setTab] = useState<AdminTab>('rooms');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const [actionErr, setActionErr] = useState<string | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [issuedReset, setIssuedReset] = useState<{
+    username: string;
+    token: string;
+    expiresAt: string;
+  } | null>(null);
+
+  const isAuthorized = user?.role === 'superadmin' || user?.role === 'admin';
+
+  const loadOverview = useCallback(async (silent = false) => {
+    if (!silent) setRefreshing(true);
+    try {
+      const data = await apiClient.getAdminOverview();
+      setOverview(data);
+      setActionErr(null);
+    } catch (err) {
+      setActionErr(err instanceof Error ? err.message : 'Failed to load command center telemetry');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthorized) return;
+    void loadOverview(false);
+  }, [isAuthorized, loadOverview]);
+
+  useEffect(() => {
+    if (!isAuthorized || !autoRefresh) return;
+    const id = window.setInterval(() => {
+      void loadOverview(true);
+    }, 2500);
+    return () => window.clearInterval(id);
+  }, [isAuthorized, autoRefresh, loadOverview]);
+
+  const runAction = async (
+    key: string,
+    successText: string,
+    fn: () => Promise<unknown>,
+  ) => {
+    setBusyKey(key);
+    setActionErr(null);
+    setActionMsg(null);
+    try {
+      await fn();
+      setActionMsg(successText);
+      await loadOverview(true);
+    } catch (err) {
+      setActionErr(err instanceof Error ? err.message : 'Command execution failed');
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const q = searchQuery.trim().toLowerCase();
+
+  const filteredRooms = useMemo(() => {
+    const rooms = overview?.rooms ?? [];
+    if (!q) return rooms;
+    return rooms.filter(
+      (r) =>
+        r.roomCode.toLowerCase().includes(q) ||
+        r.id.toLowerCase().includes(q) ||
+        r.hostUsername.toLowerCase().includes(q) ||
+        r.players.some(
+          (p) => p.username.toLowerCase().includes(q) || p.userId.toLowerCase().includes(q),
+        ),
+    );
+  }, [overview?.rooms, q]);
+
+  const filteredGuests = useMemo(() => {
+    const guests = overview?.guests ?? [];
+    if (!q) return guests;
+    return guests.filter(
+      (g) =>
+        g.username.toLowerCase().includes(q) ||
+        g.id.toLowerCase().includes(q) ||
+        (g.roomCode ?? '').toLowerCase().includes(q),
+    );
+  }, [overview?.guests, q]);
+
+  const filteredUsers = useMemo(() => {
+    const users = overview?.users ?? [];
+    if (!q) return users;
+    return users.filter(
+      (u) =>
+        u.username.toLowerCase().includes(q) ||
+        u.id.toLowerCase().includes(q) ||
+        (u.email ?? '').toLowerCase().includes(q) ||
+        u.role.toLowerCase().includes(q),
+    );
+  }, [overview?.users, q]);
+
+  if (!user || !isAuthorized) {
+    return (
+      <ArcadeBackdrop>
+        <div className="flex min-h-screen items-center justify-center px-4">
+          <div className="arcade-card max-w-md rounded-3xl p-8 text-center">
+            <ShieldAlert className="mx-auto mb-3 h-10 w-10 text-rose-400" />
+            <h1 className="text-xl font-black text-white">Restricted Command Center</h1>
+            <p className="mt-2 text-sm text-slate-300">
+              Superadmin authorization is required to access master controls.
+            </p>
+            <button
+              onClick={() => setScreen(user ? 'menu' : 'welcome')}
+              className="mt-5 rounded-xl bg-cyan-400 px-5 py-2.5 text-sm font-black text-slate-950"
+            >
+              Return
+            </button>
+          </div>
+        </div>
+      </ArcadeBackdrop>
+    );
+  }
+
+  return (
+    <ArcadeBackdrop>
+      <div className="mx-auto max-w-7xl px-4 py-6">
+        {/* Top Command Header */}
+        <header className="arcade-card mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-400/35 px-5 py-4">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 shadow-lg shadow-amber-500/25">
+              <Crown className="h-6 w-6" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-lg font-black tracking-wide text-white sm:text-xl">
+                  SUPERADMIN COMMAND CENTER
+                </h1>
+                <span className="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-200">
+                  {user.role === 'superadmin' ? 'Master Root' : 'Admin'}
+                </span>
+              </div>
+              <div className="text-xs font-semibold text-slate-300">
+                Signed in as <span className="text-amber-300">{user.username}</span>
+                {overview?.serverTime && (
+                  <span className="ml-2 text-slate-400">
+                    • Sync {new Date(overview.serverTime).toLocaleTimeString()}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              onClick={() => setAutoRefresh((v) => !v)}
+              className={`glass-btn flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
+                autoRefresh
+                  ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
+                  : 'text-slate-300'
+              }`}
+            >
+              <Activity className={`h-3.5 w-3.5 ${autoRefresh ? 'animate-pulse' : ''}`} />
+              {autoRefresh ? 'Live Sync ON' : 'Live Sync OFF'}
+            </button>
+
+            <button
+              onClick={() => void loadOverview(false)}
+              disabled={refreshing}
+              className="glass-btn flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-slate-200 transition hover:text-white"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+
+            <button
+              onClick={() => setScreen('menu')}
+              className="glass-btn flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-cyan-200 transition hover:border-cyan-400/50"
+            >
+              <Gamepad2 className="h-3.5 w-3.5" />
+              Game Menu
+            </button>
+
+            <button
+              onClick={() => void logout()}
+              className="glass-btn flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-rose-200 transition hover:border-rose-400/50 hover:bg-rose-500/20"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Logout
+            </button>
+          </div>
+        </header>
+
+        {/* KPI Telemetry Row */}
+        <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="arcade-card rounded-2xl p-4">
+            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-300">
+              <span>Live Matches</span>
+              <Flame className="h-4 w-4 text-rose-400" />
+            </div>
+            <div className="mt-2 text-3xl font-black text-white">
+              {overview?.counts.liveMatches ?? 0}
+            </div>
+          </div>
+
+          <div className="arcade-card rounded-2xl p-4">
+            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-300">
+              <span>Active Rooms</span>
+              <Gamepad2 className="h-4 w-4 text-cyan-300" />
+            </div>
+            <div className="mt-2 text-3xl font-black text-white">
+              {overview?.counts.totalRooms ?? 0}
+            </div>
+          </div>
+
+          <div className="arcade-card rounded-2xl p-4">
+            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-300">
+              <span>Live Guests</span>
+              <Users className="h-4 w-4 text-amber-300" />
+            </div>
+            <div className="mt-2 text-3xl font-black text-white">
+              {overview?.counts.activeGuests ?? 0}
+            </div>
+          </div>
+
+          <div className="arcade-card rounded-2xl p-4">
+            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-300">
+              <span>Registered Accounts</span>
+              <UserCheck className="h-4 w-4 text-emerald-300" />
+            </div>
+            <div className="mt-2 text-3xl font-black text-white">
+              {overview?.counts.registeredUsers ?? 0}
+            </div>
+          </div>
+        </div>
+
+        {/* Status / Reset Token Banners */}
+        {actionMsg && (
+          <div className="mb-4 flex items-center justify-between rounded-2xl border border-emerald-400/45 bg-emerald-500/20 px-4 py-2.5 text-xs font-bold text-emerald-100 backdrop-blur-md">
+            <span>{actionMsg}</span>
+            <button onClick={() => setActionMsg(null)} className="text-emerald-200 hover:text-white">
+              Dismiss
+            </button>
+          </div>
+        )}
+        {actionErr && (
+          <div className="mb-4 flex items-center justify-between rounded-2xl border border-rose-400/45 bg-rose-500/20 px-4 py-2.5 text-xs font-bold text-rose-100 backdrop-blur-md">
+            <span>{actionErr}</span>
+            <button onClick={() => setActionErr(null)} className="text-rose-200 hover:text-white">
+              Dismiss
+            </button>
+          </div>
+        )}
+        {issuedReset && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/50 bg-amber-500/20 px-4 py-3 text-xs text-amber-100 backdrop-blur-md">
+            <div>
+              <div className="font-black">
+                Single-Use Password Reset Token for {issuedReset.username}
+              </div>
+              <div className="mt-0.5 font-mono text-[11px] text-white">{issuedReset.token}</div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => void navigator.clipboard.writeText(issuedReset.token)}
+                className="flex items-center gap-1 rounded-lg bg-amber-400 px-3 py-1.5 font-black text-slate-950"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copy Token
+              </button>
+              <button
+                onClick={() => setIssuedReset(null)}
+                className="rounded-lg bg-white/10 px-3 py-1.5 font-bold text-white"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Navigation Tabs + Search */}
+        <div className="arcade-card mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl p-3">
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { id: 'rooms', label: `Live Games & Rooms (${overview?.counts.totalRooms ?? 0})` },
+                { id: 'guests', label: `Guest Players (${overview?.counts.activeGuests ?? 0})` },
+                { id: 'users', label: `Registered Users (${overview?.counts.registeredUsers ?? 0})` },
+                { id: 'matches', label: `Match Logs (${overview?.recentMatches.length ?? 0})` },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.id}
+                onClick={() => setTab(item.id)}
+                className={`rounded-xl px-4 py-2 text-xs font-black transition ${
+                  tab === item.id
+                    ? 'bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20'
+                    : 'bg-white/5 text-slate-200 hover:bg-white/15'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative min-w-[230px] flex-1 sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search room, player, ID, email..."
+              className="glass-input w-full rounded-xl py-2 pl-9 pr-3 text-xs text-white placeholder:text-slate-400 focus:border-amber-400 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {loading && !overview ? (
+          <div className="arcade-card rounded-3xl p-12 text-center text-sm font-bold text-slate-300">
+            Initializing Superadmin telemetry...
+          </div>
+        ) : null}
+
+        {/* TAB 1: LIVE GAMES & ROOMS MASTER CONTROL */}
+        {tab === 'rooms' && overview && (
+          <div className="space-y-4">
+            {filteredRooms.length === 0 ? (
+              <div className="arcade-card rounded-3xl p-10 text-center text-sm font-semibold text-slate-300">
+                No active or waiting rooms match right now.
+              </div>
+            ) : (
+              filteredRooms.map((room) => (
+                <div
+                  key={room.roomCode}
+                  className="arcade-card rounded-3xl border border-white/20 p-5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-lg bg-cyan-400/20 px-2.5 py-1 font-mono text-sm font-black tracking-widest text-cyan-200 ring-1 ring-cyan-400/40">
+                          {room.roomCode}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase ${
+                            room.visibility === 'public'
+                              ? 'bg-emerald-500/20 text-emerald-200'
+                              : 'bg-purple-500/20 text-purple-200'
+                          }`}
+                        >
+                          {room.visibility}
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase ${
+                            room.status === 'playing'
+                              ? 'bg-rose-500/25 text-rose-200'
+                              : 'bg-amber-500/20 text-amber-200'
+                          }`}
+                        >
+                          {room.status}
+                        </span>
+                        <span className="text-xs font-bold text-slate-300">
+                          Map: {room.mapId} • {room.playerCount}/{room.maxPlayers} players
+                        </span>
+                      </div>
+                      <div className="mt-1.5 text-[11px] font-medium text-slate-400">
+                        Room ID: <span className="font-mono text-slate-300">{room.id}</span> • Host:{' '}
+                        <span className="text-white">{room.hostUsername}</span>
+                      </div>
+
+                      {room.activeMatch && (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs font-bold">
+                          <span className="rounded-lg bg-slate-950/60 px-2.5 py-1 text-white">
+                            Timer: {room.activeMatch.remainingSec}s
+                          </span>
+                          <span className="rounded-lg bg-rose-500/20 px-2.5 py-1 text-rose-200">
+                            BURF: {room.activeMatch.barfActive}
+                          </span>
+                          <span className="rounded-lg bg-cyan-500/20 px-2.5 py-1 text-cyan-200">
+                            PANI: {room.activeMatch.paniActive} (Frozen: {room.activeMatch.paniFrozen})
+                          </span>
+                          {room.activeMatch.speedBoostTeam && (
+                            <span className="flex items-center gap-1 rounded-lg bg-amber-400/25 px-2.5 py-1 text-amber-200">
+                              <Zap className="h-3.5 w-3.5" />
+                              {room.activeMatch.speedBoostTeam.toUpperCase()} 1.2x Boost Active
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Master Control Actions */}
+                    <div className="flex flex-wrap gap-2">
+                      {!room.activeMatch && room.players.filter((p) => p.connected).length >= 2 && (
+                        <button
+                          disabled={busyKey !== null}
+                          onClick={() =>
+                            void runAction(
+                              `start-${room.roomCode}`,
+                              `Force-started match in room ${room.roomCode}`,
+                              () => apiClient.adminForceStartRoom(room.roomCode),
+                            )
+                          }
+                          className="flex items-center gap-1 rounded-xl bg-emerald-400 px-3 py-1.5 text-xs font-black text-slate-950 transition hover:brightness-105 disabled:opacity-50"
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                          Force Start
+                        </button>
+                      )}
+
+                      {room.activeMatch && (
+                        <>
+                          {(['barf', 'pani'] as Team[]).map((team) => (
+                            <button
+                              key={`boost-${team}`}
+                              disabled={busyKey !== null}
+                              onClick={() =>
+                                void runAction(
+                                  `boost-${room.roomCode}-${team}`,
+                                  `Triggered 5s 1.2x speed boost for ${team.toUpperCase()} in ${room.roomCode}`,
+                                  () => apiClient.adminTriggerSpeedBoost(room.roomCode, team),
+                                )
+                              }
+                              className={`flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-black transition disabled:opacity-50 ${
+                                team === 'barf'
+                                  ? 'bg-rose-500/25 text-rose-100 ring-1 ring-rose-400/40 hover:bg-rose-500/40'
+                                  : 'bg-cyan-500/25 text-cyan-100 ring-1 ring-cyan-400/40 hover:bg-cyan-500/40'
+                              }`}
+                            >
+                              <Zap className="h-3.5 w-3.5" />
+                              Boost {team.toUpperCase()} 1.2x
+                            </button>
+                          ))}
+
+                          {(['barf', 'pani'] as Team[]).map((winner) => (
+                            <button
+                              key={`end-${winner}`}
+                              disabled={busyKey !== null}
+                              onClick={() =>
+                                void runAction(
+                                  `end-${room.roomCode}-${winner}`,
+                                  `Ended match in ${room.roomCode} (${winner.toUpperCase()} Victory)`,
+                                  () => apiClient.adminForceEndMatch(room.roomCode, winner),
+                                )
+                              }
+                              className="flex items-center gap-1 rounded-xl bg-amber-400/20 px-3 py-1.5 text-xs font-black text-amber-200 ring-1 ring-amber-400/40 transition hover:bg-amber-400/35 disabled:opacity-50"
+                            >
+                              <Trophy className="h-3.5 w-3.5" />
+                              End: {winner.toUpperCase()} Win
+                            </button>
+                          ))}
+                        </>
+                      )}
+
+                      <button
+                        disabled={busyKey !== null}
+                        onClick={() =>
+                          void runAction(
+                            `close-${room.roomCode}`,
+                            `Closed room ${room.roomCode}`,
+                            () => apiClient.adminCloseRoom(room.roomCode),
+                          )
+                        }
+                        className="flex items-center gap-1 rounded-xl bg-rose-600/80 px-3 py-1.5 text-xs font-black text-white transition hover:bg-rose-500 disabled:opacity-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Close Room
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Player Roster Table */}
+                  <div className="mt-4 overflow-x-auto rounded-2xl border border-white/10 bg-slate-950/35">
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-white/10 text-[11px] uppercase tracking-wider text-slate-400">
+                        <tr>
+                          <th className="px-3 py-2">Player</th>
+                          <th className="px-3 py-2">Type</th>
+                          <th className="px-3 py-2">Team / State</th>
+                          <th className="px-3 py-2">Burf / Pani</th>
+                          <th className="px-3 py-2">Score</th>
+                          <th className="px-3 py-2 text-right">Control</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/10">
+                        {room.players.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="px-3 py-3 text-center text-slate-400">
+                              Empty waiting room
+                            </td>
+                          </tr>
+                        ) : (
+                          room.players.map((p) => (
+                            <tr key={p.userId} className="hover:bg-white/5">
+                              <td className="px-3 py-2">
+                                <div className="font-bold text-white">
+                                  {p.username} {p.isHost ? '(Host)' : ''}
+                                </div>
+                                <div className="font-mono text-[10px] text-slate-400">
+                                  {p.userId}
+                                </div>
+                              </td>
+                              <td className="px-3 py-2">
+                                <span
+                                  className={`rounded-md px-2 py-0.5 text-[10px] font-black uppercase ${
+                                    p.isGuest
+                                      ? 'bg-amber-500/20 text-amber-200'
+                                      : 'bg-cyan-500/20 text-cyan-200'
+                                  }`}
+                                >
+                                  {p.isGuest ? 'Guest' : 'Registered'}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2 font-semibold text-slate-200">
+                                {p.team ? `${p.team.toUpperCase()} • ${p.state}` : p.isReady ? 'Ready' : 'Waiting'}
+                                {!p.connected && ' (Offline)'}
+                              </td>
+                              <td className="px-3 py-2 font-mono text-slate-200">
+                                {p.freezes ?? 0} / {p.rescues ?? 0}
+                              </td>
+                              <td className="px-3 py-2 font-mono font-bold text-amber-300">
+                                {p.score ?? 0}
+                              </td>
+                              <td className="px-3 py-2 text-right">
+                                <button
+                                  disabled={busyKey !== null}
+                                  onClick={() =>
+                                    void runAction(
+                                      `kick-${p.userId}`,
+                                      `Removed ${p.username} from ${room.roomCode}`,
+                                      () => apiClient.adminKickPlayer(p.userId),
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg bg-rose-500/20 px-2.5 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-500/35"
+                                >
+                                  <UserMinus className="h-3 w-3" />
+                                  Kick
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* TAB 2: GUEST PLAYERS MONITOR */}
+        {tab === 'guests' && overview && (
+          <div className="arcade-card overflow-hidden rounded-3xl">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-white/15 bg-slate-950/40 text-[11px] uppercase tracking-wider text-slate-300">
+                  <tr>
+                    <th className="px-4 py-3">Guest Name</th>
+                    <th className="px-4 py-3">Guest ID</th>
+                    <th className="px-4 py-3">Room Code</th>
+                    <th className="px-4 py-3">Mascot Colors</th>
+                    <th className="px-4 py-3">Session Started</th>
+                    <th className="px-4 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10">
+                  {filteredGuests.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-10 text-center text-slate-300">
+                        No live guest sessions found.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredGuests.map((g) => (
+                      <tr key={g.id} className="hover:bg-white/5">
+                        <td className="px-4 py-3 font-bold text-white">{g.username}</td>
+                        <td className="px-4 py-3 font-mono text-[11px] text-slate-300">{g.id}</td>
+                        <td className="px-4 py-3">
+                          {g.roomCode ? (
+                            <span className="rounded-md bg-cyan-500/20 px-2 py-0.5 font-mono font-bold text-cyan-200">
+                              {g.roomCode}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">Lobby / Menu</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-slate-200">
+                          Barf: <span className="font-bold">{g.customization.barfColor}</span> • Pani:{' '}
+                          <span className="font-bold">{g.customization.paniColor}</span>
+                        </td>
+                        <td className="px-4 py-3 text-slate-300">
+                          {new Date(g.createdAt).toLocaleString()}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            disabled={busyKey !== null}
+                            onClick={() =>
+                              void runAction(
+                                `kick-guest-${g.id}`,
+                                `Disconnected guest ${g.username}`,
+                                () => apiClient.adminKickPlayer(g.id),
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg bg-rose-500/25 px-2.5 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-500/40"
+                          >
+                            <UserMinus className="h-3.5 w-3.5" />
+                            Kick Guest
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: REGISTERED PLAYERS DATABASE */}
+        {tab === 'users' && overview && (
+          <div className="arcade-card overflow-hidden rounded-3xl">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-white/15 bg-slate-950/40 text-[11px] uppercase tracking-wider text-slate-300">
+                  <tr>
+                    <th className="px-4 py-3">Player</th>
+                    <th className="px-4 py-3">Email</th>
+                    <th className="px-4 py-3">Role</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Career Stats</th>
+                    <th className="px-4 py-3">Joined</th>
+                    <th className="px-4 py-3 text-right">Master Controls</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10">
+                  {filteredUsers.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-10 text-center text-slate-300">
+                        No registered players match your search.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredUsers.map((u) => {
+                      const isRoot = u.role === 'superadmin';
+                      return (
+                        <tr key={u.id} className="hover:bg-white/5">
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-1.5 font-bold text-white">
+                              {isRoot && <Crown className="h-3.5 w-3.5 text-amber-400" />}
+                              {u.username}
+                            </div>
+                            <div className="font-mono text-[10px] text-slate-400">{u.id}</div>
+                          </td>
+                          <td className="px-4 py-3 text-slate-300">{u.email || '—'}</td>
+                          <td className="px-4 py-3">
+                            {isRoot ? (
+                              <span className="rounded-md bg-amber-400/25 px-2 py-0.5 text-[11px] font-black uppercase text-amber-200">
+                                superadmin
+                              </span>
+                            ) : (
+                              <select
+                                value={u.role}
+                                disabled={busyKey !== null}
+                                onChange={(e) => {
+                                  const nextRole = e.target.value as Exclude<UserRole, 'superadmin'>;
+                                  void runAction(
+                                    `role-${u.id}`,
+                                    `Updated ${u.username} role to ${nextRole}`,
+                                    () => apiClient.adminUpdateUserAccess(u.id, { role: nextRole }),
+                                  );
+                                }}
+                                className="rounded-lg border border-white/20 bg-slate-950/70 px-2 py-1 text-xs font-bold text-white"
+                              >
+                                <option value="player">player</option>
+                                <option value="moderator">moderator</option>
+                                <option value="admin">admin</option>
+                              </select>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${
+                                u.isActive
+                                  ? 'bg-emerald-500/20 text-emerald-200'
+                                  : 'bg-rose-500/25 text-rose-200'
+                              }`}
+                            >
+                              {u.isActive ? (
+                                <>
+                                  <CheckCircle2 className="h-3 w-3" /> Active
+                                </>
+                              ) : (
+                                <>
+                                  <Ban className="h-3 w-3" /> Disabled
+                                </>
+                              )}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-slate-200">
+                            <div className="font-bold text-amber-300">
+                              {u.statistics.totalScore} pts • {u.statistics.matchesWon}/{u.statistics.matchesPlayed} wins
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                              Burf: {u.statistics.totalFreezes} • Pani: {u.statistics.totalRescues}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-slate-300">
+                            {new Date(u.createdAt).toLocaleDateString()}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="flex justify-end gap-2">
+                              {!isRoot && (
+                                <button
+                                  disabled={busyKey !== null}
+                                  onClick={() =>
+                                    void runAction(
+                                      `ban-${u.id}`,
+                                      `${u.isActive ? 'Deactivated' : 'Reactivated'} ${u.username}`,
+                                      () =>
+                                        apiClient.adminUpdateUserAccess(u.id, {
+                                          isActive: !u.isActive,
+                                        }),
+                                    )
+                                  }
+                                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                                    u.isActive
+                                      ? 'bg-rose-500/20 text-rose-200 hover:bg-rose-500/35'
+                                      : 'bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/35'
+                                  }`}
+                                >
+                                  {u.isActive ? 'Disable' : 'Enable'}
+                                </button>
+                              )}
+                              <button
+                                disabled={busyKey !== null}
+                                onClick={async () => {
+                                  setBusyKey(`reset-${u.id}`);
+                                  setActionErr(null);
+                                  try {
+                                    const issued = await apiClient.adminIssueResetToken(u.id);
+                                    setIssuedReset({
+                                      username: u.username,
+                                      token: issued.resetToken,
+                                      expiresAt: issued.expiresAt,
+                                    });
+                                  } catch (err) {
+                                    setActionErr(
+                                      err instanceof Error
+                                        ? err.message
+                                        : 'Failed to generate reset token',
+                                    );
+                                  } finally {
+                                    setBusyKey(null);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg bg-amber-400/20 px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:bg-amber-400/35"
+                              >
+                                <KeyRound className="h-3 w-3" />
+                                Reset Token
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: RECENT MATCH LOGS */}
+        {tab === 'matches' && overview && (
+          <div className="arcade-card overflow-hidden rounded-3xl">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-white/15 bg-slate-950/40 text-[11px] uppercase tracking-wider text-slate-300">
+                  <tr>
+                    <th className="px-4 py-3">Match ID</th>
+                    <th className="px-4 py-3">Room</th>
+                    <th className="px-4 py-3">Map</th>
+                    <th className="px-4 py-3">Winner</th>
+                    <th className="px-4 py-3">Reason</th>
+                    <th className="px-4 py-3">Players</th>
+                    <th className="px-4 py-3">Ended</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10">
+                  {overview.recentMatches.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-10 text-center text-slate-300">
+                        No completed matches recorded yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    overview.recentMatches.map((m) => (
+                      <tr key={m.matchId} className="hover:bg-white/5">
+                        <td className="px-4 py-3 font-mono text-[11px] text-slate-300">
+                          {m.matchId}
+                        </td>
+                        <td className="px-4 py-3 font-mono font-bold text-cyan-200">
+                          {m.roomCode}
+                        </td>
+                        <td className="px-4 py-3 text-slate-200">{m.mapId}</td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase ${
+                              m.winningTeam === 'barf'
+                                ? 'bg-rose-500/25 text-rose-200'
+                                : 'bg-cyan-500/25 text-cyan-200'
+                            }`}
+                          >
+                            <Snowflake className="h-3 w-3" />
+                            {m.winningTeam}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-slate-300">{m.reason}</td>
+                        <td className="px-4 py-3 font-bold text-white">{m.playerCount}</td>
+                        <td className="px-4 py-3 text-slate-300">
+                          {new Date(m.endedAt).toLocaleString()}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+    </ArcadeBackdrop>
+  );
+}

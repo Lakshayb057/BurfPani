@@ -7,6 +7,7 @@ async function bootstrap() {
   const instance = createApp();
 
   await instance.storage.init();
+  await instance.authService.ensureSuperadminSeeded();
   console.log(`[Server] Storage initialized in "${env.STORAGE_MODE}" mode.`);
 
   if (env.STORAGE_MODE === 'database' && env.REDIS_URL) {

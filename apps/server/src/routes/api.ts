@@ -1,5 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import {
+  adminForceEndSchema,
+  adminSpeedBoostSchema,
   adminUpdateUserAccessSchema,
   changePasswordSchema,
   customizationSchema,
@@ -12,6 +14,7 @@ import {
   resetPasswordSchema,
   roomCreateSchema,
   updateProfileSchema,
+  type AdminOverviewResponse,
 } from '@barf-pani/shared';
 import { env } from '../config/env.js';
 import {
@@ -19,10 +22,12 @@ import {
   type AuthService,
 } from '../modules/auth/AuthService.js';
 import { generateSecureToken } from '../modules/auth/PasswordHasher.js';
+import type { MatchManager } from '../modules/game/MatchManager.js';
 import type { MatchmakingManager } from '../modules/matchmaking/MatchmakingManager.js';
 import { RoomError, type RoomManager } from '../modules/rooms/RoomManager.js';
 import type { UserService } from '../modules/users/UserService.js';
 import type { IStorageRepository } from '../repositories/StorageRepository.js';
+import type { TypedIO } from '../sockets/registerSocketHandlers.js';
 import {
   createAuthMiddleware,
   CSRF_COOKIE_NAME,
@@ -40,6 +45,8 @@ export interface ApiRouterDeps {
   userService: UserService;
   roomManager: RoomManager;
   matchmakingManager: MatchmakingManager;
+  matchManager?: MatchManager;
+  io?: TypedIO;
   storage: IStorageRepository;
   enableRateLimit?: boolean;
 }
@@ -307,11 +314,252 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
     res.json({ user });
   });
 
-  // RBAC Admin endpoints (strictly protected by role: 'admin')
+  // RBAC Admin & Superadmin Command Center endpoints
+  router.get(
+    '/admin/overview',
+    requireAuth,
+    requireRole('admin', 'superadmin'),
+    async (_req: AuthenticatedRequest, res: Response) => {
+      const now = Date.now();
+      const internalRooms = deps.roomManager.getAllInternalRooms();
+      const rooms = internalRooms.map((room) => {
+        const activeMatch = deps.matchManager?.getActiveMatch(room.roomCode);
+        const matchPlayers = activeMatch?.players;
+        const host = room.players.get(room.hostId);
+        const counts = activeMatch
+          ? deps.matchManager!.gameEngine.getCounts(activeMatch)
+          : undefined;
+
+        return {
+          id: room.id,
+          roomCode: room.roomCode,
+          visibility: room.visibility,
+          status: room.status,
+          hostId: room.hostId,
+          hostUsername:
+            host?.username ?? (room.visibility === 'public' ? 'Public Arena' : 'Unknown'),
+          mapId: room.settings.mapId,
+          maxPlayers: room.settings.maxPlayers,
+          minPlayers: room.settings.minPlayers,
+          matchDurationSec: room.settings.matchDurationSec,
+          playerCount: room.players.size,
+          players: Array.from(room.players.values())
+            .sort((a, b) => a.joinedAt - b.joinedAt)
+            .map((p) => {
+              const mp = matchPlayers?.get(p.userId);
+              return {
+                userId: p.userId,
+                username: p.username,
+                isGuest: p.isGuest,
+                isHost: p.isHost,
+                isReady: p.isReady,
+                connected: p.connected,
+                team: mp?.team,
+                state: mp?.state,
+                freezes: mp?.freezes,
+                rescues: mp?.rescues,
+                score: mp?.score,
+              };
+            }),
+          activeMatch: activeMatch
+            ? {
+                matchId: activeMatch.matchId,
+                remainingSec: Math.max(0, Math.ceil((activeMatch.endsAt - now) / 1000)),
+                barfActive: counts?.barfActive ?? 0,
+                paniActive: counts?.paniActive ?? 0,
+                paniFrozen: counts?.paniFrozen ?? 0,
+                speedBoostTeam: activeMatch.speedBoostTeam,
+              }
+            : undefined,
+          createdAt: room.createdAt.toISOString(),
+        };
+      });
+
+      const guests = deps.authService.getActiveGuestProfiles().map((g) => ({
+        id: g.id,
+        username: g.username,
+        roomCode: deps.roomManager.getRoomCodeForUser(g.id),
+        customization: g.customization,
+        createdAt: g.createdAt,
+      }));
+
+      const [storedUsers, recentMatches] = await Promise.all([
+        deps.storage.listAllUsers(200),
+        deps.storage.listRecentMatches(30),
+      ]);
+
+      const users = storedUsers.map((u) => ({
+        id: u.id,
+        username: u.username,
+        email: u.email,
+        role: u.role,
+        isActive: u.isActive,
+        customization: u.customization,
+        statistics: u.statistics,
+        createdAt: u.createdAt.toISOString(),
+        updatedAt: u.updatedAt.toISOString(),
+      }));
+
+      const overview: AdminOverviewResponse = {
+        counts: {
+          totalRooms: rooms.length,
+          liveMatches: rooms.filter((r) => Boolean(r.activeMatch)).length,
+          activeGuests: guests.length,
+          registeredUsers: users.length,
+        },
+        rooms,
+        guests,
+        users,
+        recentMatches,
+        serverTime: new Date(now).toISOString(),
+      };
+
+      res.json(overview);
+    },
+  );
+
+  router.post(
+    '/admin/rooms/:code/force-start',
+    requireAuth,
+    requireRole('admin', 'superadmin'),
+    requireCsrf,
+    (req: AuthenticatedRequest, res: Response) => {
+      if (!deps.matchManager) {
+        res.status(503).json({ error: 'Match manager unavailable', code: 'UNAVAILABLE' });
+        return;
+      }
+      const code = String(req.params.code ?? '').trim().toUpperCase();
+      try {
+        const match = deps.matchManager.forceStartMatch(code);
+        res.json({ ok: true, matchId: match.matchId, roomCode: match.roomCode });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'FORCE_START_FAILED';
+        const status = msg === 'ROOM_NOT_FOUND' ? 404 : 400;
+        res.status(status).json({ error: msg, code: msg });
+      }
+    },
+  );
+
+  router.post(
+    '/admin/rooms/:code/speed-boost',
+    requireAuth,
+    requireRole('admin', 'superadmin'),
+    requireCsrf,
+    (req: AuthenticatedRequest, res: Response) => {
+      if (!deps.matchManager) {
+        res.status(503).json({ error: 'Match manager unavailable', code: 'UNAVAILABLE' });
+        return;
+      }
+      const parsed = adminSpeedBoostSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid team for speed boost', code: 'VALIDATION_ERROR' });
+        return;
+      }
+      const code = String(req.params.code ?? '').trim().toUpperCase();
+      const ok = deps.matchManager.triggerAdminSpeedBoost(code, parsed.data.team, 5000);
+      if (!ok) {
+        res.status(404).json({ error: 'No active match in this room', code: 'MATCH_NOT_FOUND' });
+        return;
+      }
+      res.json({ ok: true, roomCode: code, team: parsed.data.team });
+    },
+  );
+
+  router.post(
+    '/admin/rooms/:code/force-end',
+    requireAuth,
+    requireRole('admin', 'superadmin'),
+    requireCsrf,
+    (req: AuthenticatedRequest, res: Response) => {
+      if (!deps.matchManager) {
+        res.status(503).json({ error: 'Match manager unavailable', code: 'UNAVAILABLE' });
+        return;
+      }
+      const parsed = adminForceEndSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid winning team', code: 'VALIDATION_ERROR' });
+        return;
+      }
+      const code = String(req.params.code ?? '').trim().toUpperCase();
+      const ok = deps.matchManager.forceEndMatch(code, parsed.data.winningTeam);
+      if (!ok) {
+        res.status(404).json({ error: 'No active match in this room', code: 'MATCH_NOT_FOUND' });
+        return;
+      }
+      res.json({ ok: true, roomCode: code, winningTeam: parsed.data.winningTeam });
+    },
+  );
+
+  router.post(
+    '/admin/rooms/:code/close',
+    requireAuth,
+    requireRole('admin', 'superadmin'),
+    requireCsrf,
+    (req: AuthenticatedRequest, res: Response) => {
+      const code = String(req.params.code ?? '').trim().toUpperCase();
+      deps.matchManager?.cleanupMatch(code);
+      const closed = deps.roomManager.forceCloseRoom(code);
+      if (!closed) {
+        res.status(404).json({ error: 'Room not found', code: 'ROOM_NOT_FOUND' });
+        return;
+      }
+      if (deps.io) {
+        deps.io.to(code).emit('room:error', {
+          code: 'ROOM_CLOSED_BY_ADMIN',
+          message: 'This room was closed by the Superadmin.',
+        });
+        deps.io.in(code).socketsLeave(code);
+      }
+      res.json({ ok: true, roomCode: code, removedPlayers: closed.playerIds.length });
+    },
+  );
+
+  router.post(
+    '/admin/players/:userId/kick',
+    requireAuth,
+    requireRole('admin', 'superadmin'),
+    requireCsrf,
+    (req: AuthenticatedRequest, res: Response) => {
+      const targetUserId = String(req.params.userId ?? '').trim();
+      if (!targetUserId) {
+        res.status(400).json({ error: 'Invalid player ID', code: 'VALIDATION_ERROR' });
+        return;
+      }
+      const roomCode = deps.roomManager.getRoomCodeForUser(targetUserId);
+      if (roomCode) {
+        deps.matchManager?.kickPlayerFromMatch(roomCode, targetUserId);
+        const result = deps.roomManager.leaveRoom(targetUserId);
+        if (result?.closed) {
+          deps.matchManager?.cleanupMatch(roomCode);
+        } else if (result?.room && deps.io) {
+          deps.io.to(roomCode).emit('room:update', result.room);
+          deps.matchManager?.syncRoomAutoStart(roomCode);
+        }
+      }
+      if (targetUserId.startsWith('guest_')) {
+        deps.authService.kickGuestSession(targetUserId);
+      }
+      if (deps.io) {
+        for (const [, socket] of deps.io.sockets.sockets) {
+          if (socket.data.auth?.sub === targetUserId) {
+            socket.emit('room:error', {
+              code: 'KICKED_BY_ADMIN',
+              message: 'You were removed from the arena by the Superadmin.',
+            });
+            if (roomCode) {
+              void socket.leave(roomCode);
+            }
+          }
+        }
+      }
+      res.json({ ok: true, userId: targetUserId, roomCode });
+    },
+  );
+
   router.patch(
     '/admin/users/:id/access',
     requireAuth,
-    requireRole('admin'),
+    requireRole('admin', 'superadmin'),
     requireCsrf,
     async (req: AuthenticatedRequest, res: Response) => {
       const parsed = adminUpdateUserAccessSchema.safeParse(req.body);
@@ -323,6 +571,18 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
         return;
       }
       const targetId = String(req.params.id ?? '');
+      const existingTarget = await deps.storage.findUserById(targetId);
+      if (!existingTarget) {
+        res.status(404).json({ error: 'User not found', code: 'NOT_FOUND' });
+        return;
+      }
+      if (existingTarget.role === 'superadmin') {
+        res.status(403).json({
+          error: 'Superadmin account cannot be modified or deactivated',
+          code: 'PROTECTED_SUPERADMIN',
+        });
+        return;
+      }
       if (targetId === req.auth!.sub && parsed.data.isActive === false) {
         res.status(400).json({
           error: 'Admins cannot deactivate their own account',
@@ -355,7 +615,7 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
   router.post(
     '/admin/users/:id/reset-token',
     requireAuth,
-    requireRole('admin'),
+    requireRole('admin', 'superadmin'),
     requireCsrf,
     async (req: AuthenticatedRequest, res: Response) => {
       const targetId = String(req.params.id ?? '');

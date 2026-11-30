@@ -387,4 +387,86 @@ describe('Complete Authentication Security Audit & Encryption Verification', () 
     limitedApp.httpServer.close();
     await limitedStorage.close();
   });
+
+  it('seeds superadmin with Argon2id, authenticates Superlucky@burf.pani, and enforces master controls', async () => {
+    await appInstance.authService.ensureSuperadminSeeded();
+
+    // Stored hash must be Argon2id
+    const storedRoot = await storage.findUserAuthRecordByUsernameOrEmail('Superlucky@burf.pani');
+    expect(storedRoot?.role).toBe('superadmin');
+    expect(storedRoot?.passwordHash?.startsWith('$argon2id$')).toBe(true);
+
+    // Login with requested Superadmin credentials
+    const rootLogin = await request(appInstance.app)
+      .post('/api/auth/login')
+      .send({ usernameOrEmail: 'Superlucky@burf.pani', password: 'Lakshay@123' })
+      .expect(200);
+    expect(rootLogin.body.user.role).toBe('superadmin');
+    const rootCookies = parseCookies(rootLogin.headers['set-cookie'] as string[] | undefined);
+
+    // Create a guest player & a guest public room + a registered player
+    const guestRes = await request(appInstance.app)
+      .post('/api/auth/guest')
+      .send({ username: 'GuestTester' })
+      .expect(201);
+    const guestId = guestRes.body.user.id as string;
+
+    const regRes = await request(appInstance.app)
+      .post('/api/auth/register')
+      .send({ username: 'Player_Inspect1', password: 'Password123' })
+      .expect(201);
+
+    // Regular player is blocked from /api/admin/overview
+    await request(appInstance.app)
+      .get('/api/admin/overview')
+      .set('Authorization', `Bearer ${regRes.body.token}`)
+      .expect(403);
+
+    // Guest joins/creates a public room
+    const roomRes = await request(appInstance.app)
+      .post('/api/rooms')
+      .set('Authorization', `Bearer ${guestRes.body.token}`)
+      .send({ visibility: 'public' })
+      .expect(201);
+    const roomCode = roomRes.body.room.roomCode as string;
+
+    // Superadmin overview returns rooms, live guests, and sanitized users (no passwordHash)
+    const overviewRes = await request(appInstance.app)
+      .get('/api/admin/overview')
+      .set('Authorization', `Bearer ${rootLogin.body.token}`)
+      .expect(200);
+
+    expect(overviewRes.body.counts.totalRooms).toBeGreaterThanOrEqual(1);
+    expect(overviewRes.body.counts.activeGuests).toBeGreaterThanOrEqual(1);
+    expect(overviewRes.body.counts.registeredUsers).toBeGreaterThanOrEqual(2);
+    expect(overviewRes.body.rooms.some((r: { roomCode: string }) => r.roomCode === roomCode)).toBe(true);
+    expect(overviewRes.body.guests.some((g: { id: string }) => g.id === guestId)).toBe(true);
+    for (const u of overviewRes.body.users as Record<string, unknown>[]) {
+      expect(u.passwordHash).toBeUndefined();
+    }
+
+    // Superadmin account itself cannot be disabled via /admin/users/:id/access
+    await request(appInstance.app)
+      .patch(`/api/admin/users/${storedRoot!.id}/access`)
+      .set('Authorization', `Bearer ${rootLogin.body.token}`)
+      .set('Cookie', buildCookieHeader(rootCookies))
+      .set('X-CSRF-Token', rootCookies.barf_pani_csrf)
+      .send({ isActive: false })
+      .expect(403);
+
+    // Superadmin can kick guest and close room cleanly
+    await request(appInstance.app)
+      .post(`/api/admin/players/${guestId}/kick`)
+      .set('Authorization', `Bearer ${rootLogin.body.token}`)
+      .set('Cookie', buildCookieHeader(rootCookies))
+      .set('X-CSRF-Token', rootCookies.barf_pani_csrf)
+      .expect(200);
+
+    await request(appInstance.app)
+      .post(`/api/admin/rooms/${roomCode}/close`)
+      .set('Authorization', `Bearer ${rootLogin.body.token}`)
+      .set('Cookie', buildCookieHeader(rootCookies))
+      .set('X-CSRF-Token', rootCookies.barf_pani_csrf)
+      .expect(200);
+  });
 });

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import {
   DEFAULT_CUSTOMIZATION,
   MAP_LIST,
+  type AdminRecentMatchSummary,
   type GlobalLeaderboardEntry,
   type MapId,
   type MascotColorId,
@@ -466,6 +467,26 @@ export class MongoStorage implements IStorageRepository {
       mvpCount: u.statistics.mvpCount,
       barfColor: (u.customization?.barfColor as MascotColorId) ?? 'red',
       paniColor: (u.customization?.paniColor as MascotColorId) ?? 'blue',
+    }));
+  }
+
+  async listAllUsers(limit = 200): Promise<StoredUserRecord[]> {
+    const docs = await UserModel.find({}).sort({ createdAt: -1 }).limit(limit);
+    return docs.map((doc) => mapUserDoc(doc, false));
+  }
+
+  async listRecentMatches(limit = 50): Promise<AdminRecentMatchSummary[]> {
+    const docs = await MatchModel.find({}).sort({ startedAt: -1 }).limit(limit).lean();
+    return docs.map((doc) => ({
+      matchId: doc.matchId,
+      roomCode: doc.roomCode,
+      mapId: doc.mapId as MapId,
+      winningTeam: doc.winningTeam ?? 'barf',
+      reason: doc.reason ?? 'timer_expired',
+      durationSec: doc.durationSec,
+      playerCount: doc.players.length,
+      startedAt: doc.startedAt.toISOString(),
+      endedAt: doc.endedAt ? doc.endedAt.toISOString() : doc.startedAt.toISOString(),
     }));
   }
 }

@@ -1,4 +1,5 @@
 import type {
+  AdminRecentMatchSummary,
   GlobalLeaderboardEntry,
   MascotCustomization,
   MatchEventRecord,
@@ -94,6 +95,8 @@ export interface IStorageRepository {
   getMatchById(matchId: string): Promise<MatchResultsPayload | null>;
   getUserMatchHistory(userId: string, limit?: number): Promise<MatchHistoryItem[]>;
   getGlobalLeaderboard(limit?: number): Promise<GlobalLeaderboardEntry[]>;
+  listAllUsers(limit?: number): Promise<StoredUserRecord[]>;
+  listRecentMatches(limit?: number): Promise<AdminRecentMatchSummary[]>;
 }
 
 export function toPublicUserProfile(record: StoredUserRecord, isGuest = false): UserProfile {

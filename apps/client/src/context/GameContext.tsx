@@ -49,7 +49,8 @@ export type ScreenId =
   | 'arena'
   | 'results'
   | 'history'
-  | 'leaderboard';
+  | 'leaderboard'
+  | 'admin';
 
 export interface FeedItem {
   id: string;
@@ -315,6 +316,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       try {
         const [refreshed] = await Promise.all([apiClient.refreshSession(), minSplashDelay]);
         if (!cancelled && refreshed?.token && refreshed.user) {
+          const isAdminUser =
+            refreshed.user.role === 'superadmin' || refreshed.user.role === 'admin';
           const authScreens: ScreenId[] = [
             'menu',
             'profile',
@@ -324,10 +327,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
             'matchmaking',
             'history',
             'leaderboard',
+            ...(isAdminUser ? (['admin'] as ScreenId[]) : []),
           ];
           const restoreTarget: ScreenId = authScreens.includes(initialRoute.screen)
             ? initialRoute.screen
-            : 'menu';
+            : isAdminUser
+              ? 'admin'
+              : 'menu';
           await initializeSession(refreshed.token, refreshed.user, false, restoreTarget);
         } else if (!cancelled) {
           if (initialRoute.screen === 'guest' || initialRoute.screen === 'auth') {
@@ -395,6 +401,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
       }
 
       if (parsed.screen === 'welcome' || parsed.screen === 'guest' || parsed.screen === 'auth') {
+        setScreen(user.role === 'superadmin' || user.role === 'admin' ? 'admin' : 'menu');
+      } else if (
+        parsed.screen === 'admin' &&
+        user.role !== 'superadmin' &&
+        user.role !== 'admin'
+      ) {
         setScreen('menu');
       } else {
         if (parsed.roomCode) setPendingRoomCode(parsed.roomCode);
@@ -423,7 +435,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const login = async (usernameOrEmail: string, password: string) => {
     const res = await apiClient.login({ usernameOrEmail, password });
-    await initializeSession(res.token, res.user);
+    const target: ScreenId =
+      res.user.role === 'superadmin' || res.user.role === 'admin' ? 'admin' : 'menu';
+    await initializeSession(res.token, res.user, false, target);
   };
 
   const register = async (username: string, email: string | undefined, password: string) => {

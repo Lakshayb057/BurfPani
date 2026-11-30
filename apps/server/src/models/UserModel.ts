@@ -37,7 +37,7 @@ const userSchema = new Schema<UserDocument>(
     passwordHash: { type: String, select: false },
     role: {
       type: String,
-      enum: ['player', 'moderator', 'admin'],
+      enum: ['player', 'moderator', 'admin', 'superadmin'],
       default: 'player',
       required: true,
     },

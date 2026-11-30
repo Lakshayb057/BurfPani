@@ -31,6 +31,7 @@ describe('appRoutes URL alignment', () => {
 
     expect(parseRouteFromLocation('/guest')).toEqual({ screen: 'guest' });
     expect(parseRouteFromLocation('/auth')).toEqual({ screen: 'auth' });
+    expect(parseRouteFromLocation('/admin')).toEqual({ screen: 'admin' });
     expect(parseRouteFromLocation('/room/ab12cd')).toEqual({
       screen: 'join-room',
       roomCode: 'AB12CD',
