@@ -249,8 +249,8 @@ export function CreatePrivateRoomScreen() {
               </div>
               <input
                 type="range"
-                min={4}
-                max={16}
+                min={GAME_CONFIG_DEFAULTS.MIN_PLAYERS}
+                max={GAME_CONFIG_DEFAULTS.MAX_PLAYERS}
                 value={maxPlayers}
                 onChange={(e) => setMaxPlayers(Number(e.target.value))}
                 className="mt-2 w-full accent-cyan-400"

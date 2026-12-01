@@ -124,6 +124,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [lastRescueEvent, setLastRescueEvent] = useState<{ x: number; y: number; ts: number } | null>(null);
   const resultsDelayTimerRef = useRef<number | null>(null);
   const prevSyncedScreenRef = useRef<ScreenId>('loading');
+  const leavingMatchRef = useRef(false);
 
   const pushFeed = useCallback((text: string, kind: FeedItem['kind']) => {
     const id = `${Date.now()}_${Math.random()}`;
@@ -136,11 +137,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
       sock.on('disconnect', () => setSocketConnected(false));
 
       sock.on('room:created', (r) => {
+        leavingMatchRef.current = false;
         setRoom(r);
         setScreen('lobby');
       });
 
       sock.on('room:joined', (r) => {
+        leavingMatchRef.current = false;
         setRoom(r);
         if (r.visibility !== 'public') {
           setScreen((prev) => (prev === 'arena' ? prev : 'lobby'));
@@ -167,6 +170,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       });
 
       sock.on('game:start', (initialSnap) => {
+        if (leavingMatchRef.current) return;
         if (resultsDelayTimerRef.current !== null) {
           window.clearTimeout(resultsDelayTimerRef.current);
           resultsDelayTimerRef.current = null;
@@ -180,13 +184,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
       });
 
       sock.on('game:state', (snap) => {
+        if (leavingMatchRef.current) return;
         setSnapshot(snap);
         if (snap.status === 'playing') {
-          setScreen((prev) => (prev === 'menu' || prev === 'lobby' || prev === 'loading' ? 'arena' : prev));
+          setScreen((prev) => (prev === 'lobby' || prev === 'loading' ? 'arena' : prev));
         }
       });
 
       sock.on('game:timer', ({ remainingSec }) => {
+        if (leavingMatchRef.current) return;
         setSnapshot((prev) => (prev ? { ...prev, remainingSec } : prev));
       });
 
@@ -503,6 +509,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     new Promise<void>((resolve, reject) => {
       const sock = getSocket();
       if (!sock) return reject(new Error('Not connected to server'));
+      leavingMatchRef.current = false;
       sock.emit('room:create', { visibility, settings }, (ack) => {
         if (ack.ok) {
           setRoom(ack.room);
@@ -519,6 +526,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     new Promise<void>((resolve, reject) => {
       const sock = getSocket();
       if (!sock) return reject(new Error('Not connected to server'));
+      leavingMatchRef.current = false;
       sock.emit('room:join', { roomCode: code.trim().toUpperCase() }, (ack) => {
         if (ack.ok) {
           setRoom(ack.room);
@@ -535,6 +543,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     new Promise<void>((resolve, reject) => {
       const sock = getSocket();
       if (!sock) return reject(new Error('Not connected to server'));
+      leavingMatchRef.current = false;
       sock.emit('matchmaking:join', { mapId }, (ack) => {
         if (ack.ok) {
           setRoom(ack.room);
@@ -547,12 +556,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
     });
 
   const cancelMatchmaking = () => {
+    leavingMatchRef.current = true;
     getSocket()?.emit('room:leave', () => {});
     setRoom(null);
     setCountdown(null);
   };
 
   const leaveRoom = () => {
+    leavingMatchRef.current = true;
+    if (resultsDelayTimerRef.current !== null) {
+      window.clearTimeout(resultsDelayTimerRef.current);
+      resultsDelayTimerRef.current = null;
+    }
     audioManager.stopAmbientLoop();
     getSocket()?.emit('room:leave', () => {});
     setRoom(null);

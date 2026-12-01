@@ -11,28 +11,26 @@ import {
 } from '../index.js';
 
 describe('Team Allocation (SRS 3.3 & AC-06)', () => {
-  it('computes expected chaser/runner counts for 4..16 players', () => {
+  it('computes expected chaser/runner counts for 3..8 players', () => {
     const expected: Array<[number, number]> = [
+      [3, 1],
       [4, 1],
       [5, 2],
       [6, 2],
+      [7, 2],
       [8, 2],
-      [10, 3],
-      [12, 4],
-      [14, 4],
-      [16, 5],
     ];
     for (const [total, chasers] of expected) {
       expect(calculateChaserCount(total, 0.3)).toBe(chasers);
     }
   });
 
-  it('assigns exactly 3 chasers and 7 runners in a 10-player match', () => {
-    const ids = Array.from({ length: 10 }, (_, i) => `p${i + 1}`);
+  it('assigns exactly 2 chasers and 6 runners in an 8-player match', () => {
+    const ids = Array.from({ length: 8 }, (_, i) => `p${i + 1}`);
     const result = allocateTeams(ids, 0.3);
-    expect(result.chaserIds).toHaveLength(3);
-    expect(result.runnerIds).toHaveLength(7);
-    expect(result.assignments.size).toBe(10);
+    expect(result.chaserIds).toHaveLength(2);
+    expect(result.runnerIds).toHaveLength(6);
+    expect(result.assignments.size).toBe(8);
   });
 });
 

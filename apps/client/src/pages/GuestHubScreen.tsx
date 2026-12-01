@@ -80,7 +80,7 @@ export function GuestHubScreen() {
 
   const isQueuing = settingUp || Boolean(room && room.visibility === 'public');
   const connectedCount = room?.players.length ?? 0;
-  const minPlayers = room?.settings.minPlayers ?? 4;
+  const minPlayers = room?.settings.minPlayers ?? 3;
   const selectedLabel =
     selectedMapId === 'random' ? 'Random Ground' : MAPS[selectedMapId]?.name ?? 'Selected Ground';
 

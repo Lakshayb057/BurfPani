@@ -31,8 +31,8 @@ export class MatchmakingManager {
     }
 
     return this.roomManager.createRoom(user, 'public', {
-      minPlayers: 4,
-      maxPlayers: 16,
+      minPlayers: 3,
+      maxPlayers: 8,
       matchDurationSec: 300,
       mapId: preferredMapId,
     });

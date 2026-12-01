@@ -20,8 +20,16 @@ const envSchema = z
     REDIS_URL: z.string().optional(),
     MATCH_DURATION_SEC: z.coerce.number().int().positive().default(180),
     LOBBY_COUNTDOWN_SEC: z.coerce.number().int().positive().default(5),
-    MAX_PLAYERS_PER_ROOM: z.coerce.number().int().min(4).max(16).default(16),
-    MIN_PLAYERS_PER_ROOM: z.coerce.number().int().min(2).max(16).default(4),
+    MAX_PLAYERS_PER_ROOM: z.coerce
+      .number()
+      .int()
+      .default(8)
+      .transform((v) => Math.min(8, Math.max(3, v))),
+    MIN_PLAYERS_PER_ROOM: z.coerce
+      .number()
+      .int()
+      .default(3)
+      .transform((v) => Math.min(8, Math.max(3, v))),
     CHASER_RATIO: z.coerce.number().min(0.1).max(0.5).default(0.3),
     RECONNECT_GRACE_SEC: z.coerce.number().int().positive().default(20),
     MOVE_SPEED: z.coerce.number().positive().default(235),

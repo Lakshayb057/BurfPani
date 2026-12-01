@@ -80,14 +80,14 @@ export class RoomManager {
       ...partialSettings,
     };
 
-    // Clamp capacity & minPlayers safely: public guest grounds are fixed 5-min, 4-min-players, 16-max-players
+    // Clamp capacity & minPlayers safely: public guest grounds are fixed 5-min, 3-min-players, 8-max-players
     if (visibility === 'public') {
-      settings.maxPlayers = 16;
-      settings.minPlayers = 4;
+      settings.maxPlayers = 8;
+      settings.minPlayers = 3;
       settings.matchDurationSec = 300;
     } else {
-      settings.maxPlayers = Math.min(gameConfig.maxPlayers, Math.max(2, settings.maxPlayers));
-      settings.minPlayers = Math.min(settings.maxPlayers, Math.max(2, settings.minPlayers));
+      settings.maxPlayers = Math.min(gameConfig.maxPlayers, Math.max(3, settings.maxPlayers));
+      settings.minPlayers = Math.min(settings.maxPlayers, Math.max(3, settings.minPlayers));
     }
 
     const hostPlayer: LobbyPlayer = {
