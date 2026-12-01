@@ -223,8 +223,8 @@ export function GameplayArenaPage() {
         </button>
       </div>
 
-      {/* Freeze / Rescue Notifications */}
-      <div className="pointer-events-none absolute top-16 right-2 z-20 flex max-w-[210px] flex-col items-end gap-1 sm:right-3 sm:max-w-xs">
+      {/* Freeze / Rescue Notifications (hidden on small screens) */}
+      <div className="pointer-events-none absolute top-16 right-2 z-20 hidden max-w-[210px] flex-col items-end gap-1 sm:right-3 sm:max-w-xs md:flex">
         {feed.map((item) => (
           <div
             key={item.id}

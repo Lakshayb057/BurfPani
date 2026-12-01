@@ -186,7 +186,7 @@ export function MatchResultsScreen() {
                 onClick={leaveRoom}
                 className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-sky-500 px-6 py-3.5 text-sm font-black text-slate-950 shadow-lg shadow-cyan-500/20 hover:brightness-110"
               >
-                <RotateCcw className="h-4 w-4" /> Play Again (Choose Name &amp; Ground)
+                <RotateCcw className="h-4 w-4" /> Back to Home
               </button>
             ) : (
               <>

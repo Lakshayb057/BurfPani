@@ -554,13 +554,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const leaveRoom = () => {
     audioManager.stopAmbientLoop();
-    const wasPublicGuest = Boolean(user?.isGuest);
     getSocket()?.emit('room:leave', () => {});
     setRoom(null);
     setSnapshot(null);
     setCountdown(null);
     setResults(null);
-    setScreen(wasPublicGuest ? 'guest' : 'menu');
+    setScreen('menu');
   };
 
   const toggleReady = (ready: boolean) => {
