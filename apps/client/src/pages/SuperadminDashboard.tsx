@@ -309,48 +309,87 @@ export function SuperadminDashboard() {
           </div>
         )}
 
-        {/* Navigation Tabs + Search */}
-        <div className="arcade-card mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl p-3">
-          <div className="flex flex-wrap gap-2">
+        {/* Sidebar + Main Content Area */}
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+          {/* Left Sidebar Navigation */}
+          <aside className="arcade-card flex w-full shrink-0 flex-col gap-2 rounded-3xl p-3 lg:sticky lg:top-6 lg:w-64">
             {(
               [
-                { id: 'rooms', label: `Live Games & Rooms (${overview?.counts.totalRooms ?? 0})` },
-                { id: 'guests', label: `Guest Players (${overview?.counts.activeGuests ?? 0})` },
-                { id: 'users', label: `Registered Users (${overview?.counts.registeredUsers ?? 0})` },
-                { id: 'matches', label: `Match Logs (${overview?.recentMatches.length ?? 0})` },
+                {
+                  id: 'rooms',
+                  label: 'Live Games & Rooms',
+                  count: overview?.counts.totalRooms ?? 0,
+                  icon: Gamepad2,
+                },
+                {
+                  id: 'guests',
+                  label: 'Guest Players',
+                  count: overview?.guests.length ?? 0,
+                  icon: Users,
+                },
+                {
+                  id: 'users',
+                  label: 'Registered Users',
+                  count: overview?.counts.registeredUsers ?? 0,
+                  icon: UserCheck,
+                },
+                {
+                  id: 'matches',
+                  label: 'Match Logs',
+                  count: overview?.recentMatches.length ?? 0,
+                  icon: Trophy,
+                },
               ] as const
-            ).map((item) => (
-              <button
-                key={item.id}
-                onClick={() => setTab(item.id)}
-                className={`rounded-xl px-4 py-2 text-xs font-black transition ${
-                  tab === item.id
-                    ? 'bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20'
-                    : 'bg-white/5 text-slate-200 hover:bg-white/15'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+            ).map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setTab(item.id)}
+                  className={`flex items-center justify-between gap-2.5 rounded-2xl px-3.5 py-3 text-left text-xs font-black transition ${
+                    active
+                      ? 'bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20'
+                      : 'bg-white/5 text-slate-200 hover:bg-white/15'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span>{item.label}</span>
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-black ${
+                      active ? 'bg-slate-950/15 text-slate-950' : 'bg-white/10 text-slate-200'
+                    }`}
+                  >
+                    {item.count}
+                  </span>
+                </button>
+              );
+            })}
+          </aside>
 
-          <div className="relative min-w-[230px] flex-1 sm:max-w-xs">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search room, player, ID, email..."
-              className="glass-input w-full rounded-xl py-2 pl-9 pr-3 text-xs text-white placeholder:text-slate-400 focus:border-amber-400 focus:outline-none"
-            />
-          </div>
-        </div>
+          {/* Right Main Workspace */}
+          <div className="min-w-0 flex-1 space-y-5">
+            {/* Search Bar */}
+            <div className="arcade-card flex items-center gap-3 rounded-2xl p-3">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search room, player, ID, email..."
+                  className="glass-input w-full rounded-xl py-2 pl-9 pr-3 text-xs text-white placeholder:text-slate-400 focus:border-amber-400 focus:outline-none"
+                />
+              </div>
+            </div>
 
-        {loading && !overview ? (
-          <div className="arcade-card rounded-3xl p-12 text-center text-sm font-bold text-slate-300">
-            Initializing Superadmin telemetry...
-          </div>
-        ) : null}
+            {loading && !overview ? (
+              <div className="arcade-card rounded-3xl p-12 text-center text-sm font-bold text-slate-300">
+                Initializing Superadmin telemetry...
+              </div>
+            ) : null}
 
         {/* TAB 1: LIVE GAMES & ROOMS MASTER CONTROL */}
         {tab === 'rooms' && overview && (
@@ -587,10 +626,10 @@ export function SuperadminDashboard() {
                 <thead className="border-b border-white/15 bg-slate-950/40 text-[11px] uppercase tracking-wider text-slate-300">
                   <tr>
                     <th className="px-4 py-3">Guest Name</th>
-                    <th className="px-4 py-3">Guest ID</th>
+                    <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3">Room Code</th>
-                    <th className="px-4 py-3">Mascot Colors</th>
-                    <th className="px-4 py-3">Session Started</th>
+                    <th className="px-4 py-3">Stats</th>
+                    <th className="px-4 py-3">Created</th>
                     <th className="px-4 py-3 text-right">Action</th>
                   </tr>
                 </thead>
@@ -598,45 +637,68 @@ export function SuperadminDashboard() {
                   {filteredGuests.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="px-4 py-10 text-center text-slate-300">
-                        No live guest sessions found.
+                        No guest players found.
                       </td>
                     </tr>
                   ) : (
                     filteredGuests.map((g) => (
                       <tr key={g.id} className="hover:bg-white/5">
-                        <td className="px-4 py-3 font-bold text-white">{g.username}</td>
-                        <td className="px-4 py-3 font-mono text-[11px] text-slate-300">{g.id}</td>
+                        <td className="px-4 py-3">
+                          <div className="font-bold text-white">{g.username}</div>
+                          <div className="font-mono text-[10px] text-slate-400">{g.id}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${
+                              g.isOnline
+                                ? 'bg-emerald-500/20 text-emerald-200'
+                                : 'bg-slate-500/25 text-slate-300'
+                            }`}
+                          >
+                            {g.isOnline ? 'Online' : 'Saved'}
+                          </span>
+                        </td>
                         <td className="px-4 py-3">
                           {g.roomCode ? (
                             <span className="rounded-md bg-cyan-500/20 px-2 py-0.5 font-mono font-bold text-cyan-200">
                               {g.roomCode}
                             </span>
                           ) : (
-                            <span className="text-slate-400">Lobby / Menu</span>
+                            <span className="text-slate-400">—</span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-slate-200">
-                          Barf: <span className="font-bold">{g.customization.barfColor}</span> • Pani:{' '}
-                          <span className="font-bold">{g.customization.paniColor}</span>
+                          <div className="font-bold text-amber-300">
+                            {g.statistics?.totalScore ?? 0} pts • {g.statistics?.matchesWon ?? 0}/
+                            {g.statistics?.matchesPlayed ?? 0} wins
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            Burf: {g.statistics?.totalFreezes ?? 0} • Pani:{' '}
+                            {g.statistics?.totalRescues ?? 0}
+                          </div>
                         </td>
                         <td className="px-4 py-3 text-slate-300">
                           {new Date(g.createdAt).toLocaleString()}
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <button
-                            disabled={busyKey !== null}
-                            onClick={() =>
-                              void runAction(
-                                `kick-guest-${g.id}`,
-                                `Disconnected guest ${g.username}`,
-                                () => apiClient.adminKickPlayer(g.id),
-                              )
-                            }
-                            className="inline-flex items-center gap-1 rounded-lg bg-rose-500/25 px-2.5 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-500/40"
-                          >
-                            <UserMinus className="h-3.5 w-3.5" />
-                            Kick Guest
-                          </button>
+                          {g.isOnline || g.roomCode ? (
+                            <button
+                              disabled={busyKey !== null}
+                              onClick={() =>
+                                void runAction(
+                                  `kick-guest-${g.id}`,
+                                  `Disconnected guest ${g.username}`,
+                                  () => apiClient.adminKickPlayer(g.id),
+                                )
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg bg-rose-500/25 px-2.5 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-500/40"
+                            >
+                              <UserMinus className="h-3.5 w-3.5" />
+                              Kick Guest
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">Offline</span>
+                          )}
                         </td>
                       </tr>
                     ))
@@ -859,6 +921,8 @@ export function SuperadminDashboard() {
             </div>
           </div>
         )}
+          </div>
+        </div>
       </div>
     </ArcadeBackdrop>
   );

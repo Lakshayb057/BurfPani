@@ -105,6 +105,7 @@ export interface IStorageRepository {
   getUserMatchHistory(userId: string, limit?: number): Promise<MatchHistoryItem[]>;
   getGlobalLeaderboard(limit?: number): Promise<GlobalLeaderboardEntry[]>;
   listAllUsers(limit?: number): Promise<StoredUserRecord[]>;
+  listAllGuests(limit?: number): Promise<StoredGuestRecord[]>;
   listRecentMatches(limit?: number): Promise<AdminRecentMatchSummary[]>;
   createGuestRecord(username: string): Promise<StoredGuestRecord>;
   findGuestById(guestId: string): Promise<StoredGuestRecord | null>;

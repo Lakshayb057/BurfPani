@@ -432,18 +432,42 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
         };
       });
 
-      const guests = deps.authService.getActiveGuestProfiles().map((g) => ({
-        id: g.id,
-        username: g.username,
-        roomCode: deps.roomManager.getRoomCodeForUser(g.id),
-        customization: g.customization,
-        createdAt: g.createdAt,
-      }));
+      const liveGuests = deps.authService.getActiveGuestProfiles();
+      const liveGuestMap = new Map(liveGuests.map((g) => [g.id, g]));
 
-      const [storedUsers, recentMatches] = await Promise.all([
+      const [storedUsers, storedGuests, recentMatches] = await Promise.all([
         deps.storage.listAllUsers(200),
+        deps.storage.listAllGuests(200),
         deps.storage.listRecentMatches(30),
       ]);
+
+      const guestMap = new Map<string, AdminOverviewResponse['guests'][number]>();
+      for (const g of storedGuests) {
+        const isOnline = liveGuestMap.has(g.id);
+        guestMap.set(g.id, {
+          id: g.id,
+          username: g.username,
+          roomCode: deps.roomManager.getRoomCodeForUser(g.id),
+          isOnline,
+          customization: g.customization,
+          statistics: g.statistics,
+          createdAt: g.createdAt.toISOString(),
+        });
+      }
+      for (const g of liveGuests) {
+        if (!guestMap.has(g.id)) {
+          guestMap.set(g.id, {
+            id: g.id,
+            username: g.username,
+            roomCode: deps.roomManager.getRoomCodeForUser(g.id),
+            isOnline: true,
+            customization: g.customization,
+            statistics: g.statistics,
+            createdAt: g.createdAt,
+          });
+        }
+      }
+      const guests = Array.from(guestMap.values());
 
       const users = storedUsers.map((u) => ({
         id: u.id,

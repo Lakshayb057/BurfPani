@@ -399,6 +399,17 @@ export class MemoryStorage implements IStorageRepository {
       .map((u) => stripSecretFields(u));
   }
 
+  async listAllGuests(limit = 200): Promise<StoredGuestRecord[]> {
+    return Array.from(this.guests.values())
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, limit)
+      .map((g) => ({
+        ...g,
+        customization: { ...g.customization },
+        statistics: { ...g.statistics },
+      }));
+  }
+
   async listRecentMatches(limit = 50): Promise<AdminRecentMatchSummary[]> {
     const items: AdminRecentMatchSummary[] = [];
     for (const matchId of this.matchOrder.slice(0, limit)) {

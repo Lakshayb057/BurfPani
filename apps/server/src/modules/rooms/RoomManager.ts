@@ -145,6 +145,17 @@ export class RoomManager {
       throw new RoomError('ROOM_FULL', 'Room has reached maximum capacity');
     }
 
+    // Prevent two players with the same name from ever sharing the same ground
+    const lowerName = user.username.trim().toLowerCase();
+    for (const existing of room.players.values()) {
+      if (existing.userId !== user.id && existing.username.trim().toLowerCase() === lowerName) {
+        throw new RoomError(
+          'DUPLICATE_NAME_IN_GROUND',
+          'A player with this name is already in this ground. Please choose a different name.',
+        );
+      }
+    }
+
     // Leave previous waiting room if any
     const prevCode = this.userRoomMap.get(user.id);
     if (prevCode && prevCode !== roomCode) {

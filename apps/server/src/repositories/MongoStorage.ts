@@ -504,6 +504,11 @@ export class MongoStorage implements IStorageRepository {
     return docs.map((doc) => mapUserDoc(doc, false));
   }
 
+  async listAllGuests(limit = 200): Promise<StoredGuestRecord[]> {
+    const docs = await GuestModel.find({}).sort({ createdAt: -1 }).limit(limit);
+    return docs.map((doc) => this.mapGuestDoc(doc));
+  }
+
   async listRecentMatches(limit = 50): Promise<AdminRecentMatchSummary[]> {
     const docs = await MatchModel.find({}).sort({ startedAt: -1 }).limit(limit).lean();
     return docs.map((doc) => ({

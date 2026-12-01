@@ -118,7 +118,9 @@ export interface AdminGuestSummary {
   id: string;
   username: string;
   roomCode: string | null;
+  isOnline?: boolean;
   customization: MascotCustomization;
+  statistics?: UserStatistics;
   createdAt: string;
 }
 
