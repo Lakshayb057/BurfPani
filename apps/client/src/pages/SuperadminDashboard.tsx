@@ -215,11 +215,11 @@ export function SuperadminDashboard() {
           </div>
 
           <button
-            onClick={() => void logout()}
-            className="glass-btn flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-rose-200 transition hover:border-rose-400/50 hover:bg-rose-500/20"
+            onClick={() => setScreen('menu')}
+            className="glass-btn flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-cyan-200 transition hover:border-cyan-400/50"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            Logout
+            <Gamepad2 className="h-3.5 w-3.5" />
+            Game Menu
           </button>
         </header>
 
@@ -288,11 +288,11 @@ export function SuperadminDashboard() {
             </div>
 
             <button
-              onClick={() => setScreen('menu')}
-              className="glass-btn hidden items-center justify-center gap-2 rounded-2xl px-3.5 py-3 text-xs font-black text-cyan-200 transition hover:border-cyan-400/50 lg:flex"
+              onClick={() => void logout()}
+              className="glass-btn hidden items-center justify-center gap-2 rounded-2xl px-3.5 py-3 text-xs font-black text-rose-200 transition hover:border-rose-400/50 hover:bg-rose-500/20 lg:flex"
             >
-              <Gamepad2 className="h-4 w-4" />
-              Game Menu
+              <LogOut className="h-4 w-4" />
+              Logout
             </button>
           </aside>
 
