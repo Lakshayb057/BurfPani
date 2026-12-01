@@ -619,6 +619,43 @@ export class MongoStorage implements IStorageRepository {
     );
     return doc ? this.mapGuestDoc(doc) : null;
   }
+
+  async deleteUsersByIds(ids: string[]): Promise<number> {
+    const validIds = ids.filter((id) => mongoose.Types.ObjectId.isValid(id));
+    if (validIds.length === 0) return 0;
+
+    // Never allow deleting superadmin accounts
+    const deletableDocs = await UserModel.find({
+      _id: { $in: validIds },
+      role: { $ne: 'superadmin' },
+    })
+      .select('_id')
+      .lean();
+    const deletableIds = deletableDocs.map((d) => String(d._id));
+    if (deletableIds.length === 0) return 0;
+
+    const [res] = await Promise.all([
+      UserModel.deleteMany({ _id: { $in: deletableIds } }),
+      RefreshTokenModel.deleteMany({ userId: { $in: deletableIds } }),
+      PasswordResetTokenModel.deleteMany({ userId: { $in: deletableIds } }),
+    ]);
+    return res.deletedCount ?? 0;
+  }
+
+  async deleteGuestsByIds(ids: string[]): Promise<number> {
+    if (ids.length === 0) return 0;
+    const res = await GuestModel.deleteMany({ guestId: { $in: ids } });
+    return res.deletedCount ?? 0;
+  }
+
+  async deleteMatchesByIds(matchIds: string[]): Promise<number> {
+    if (matchIds.length === 0) return 0;
+    const [res] = await Promise.all([
+      MatchModel.deleteMany({ matchId: { $in: matchIds } }),
+      MatchEventModel.deleteMany({ matchId: { $in: matchIds } }),
+    ]);
+    return res.deletedCount ?? 0;
+  }
 }
 
 function escapeRegex(value: string): string {

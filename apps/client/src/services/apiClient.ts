@@ -326,4 +326,46 @@ export const apiClient = {
       { method: 'POST' },
     );
   },
+
+  adminDeleteUser(userId: string): Promise<{ ok: boolean; deletedCount: number }> {
+    return request<{ ok: boolean; deletedCount: number }>(
+      `/admin/users/${encodeURIComponent(userId)}`,
+      { method: 'DELETE' },
+    );
+  },
+
+  adminBulkDeleteUsers(ids: string[]): Promise<{ ok: boolean; deletedCount: number }> {
+    return request<{ ok: boolean; deletedCount: number }>('/admin/users/bulk-delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    });
+  },
+
+  adminDeleteGuest(guestId: string): Promise<{ ok: boolean; deletedCount: number }> {
+    return request<{ ok: boolean; deletedCount: number }>(
+      `/admin/guests/${encodeURIComponent(guestId)}`,
+      { method: 'DELETE' },
+    );
+  },
+
+  adminBulkDeleteGuests(ids: string[]): Promise<{ ok: boolean; deletedCount: number }> {
+    return request<{ ok: boolean; deletedCount: number }>('/admin/guests/bulk-delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    });
+  },
+
+  adminDeleteMatch(matchId: string): Promise<{ ok: boolean; deletedCount: number }> {
+    return request<{ ok: boolean; deletedCount: number }>(
+      `/admin/matches/${encodeURIComponent(matchId)}`,
+      { method: 'DELETE' },
+    );
+  },
+
+  adminBulkDeleteMatches(ids: string[]): Promise<{ ok: boolean; deletedCount: number }> {
+    return request<{ ok: boolean; deletedCount: number }>('/admin/matches/bulk-delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    });
+  },
 };

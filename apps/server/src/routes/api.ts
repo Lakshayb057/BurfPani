@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import {
+  adminBulkDeleteSchema,
   adminForceEndSchema,
   adminSpeedBoostSchema,
   adminUpdateUserAccessSchema,
@@ -595,6 +596,36 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
     },
   );
 
+  const disconnectRemovedPlayer = (targetUserId: string, noticeMessage: string): string | null => {
+    const roomCode = deps.roomManager.getRoomCodeForUser(targetUserId);
+    if (roomCode) {
+      deps.matchManager?.kickPlayerFromMatch(roomCode, targetUserId);
+      const result = deps.roomManager.leaveRoom(targetUserId);
+      if (result?.closed) {
+        deps.matchManager?.cleanupMatch(roomCode);
+      } else if (result?.room && deps.io) {
+        deps.io.to(roomCode).emit('room:update', result.room);
+      }
+    }
+    if (targetUserId.startsWith('guest_')) {
+      deps.authService.kickGuestSession(targetUserId);
+    }
+    if (deps.io) {
+      for (const [, socket] of deps.io.sockets.sockets) {
+        if (socket.data.auth?.sub === targetUserId) {
+          socket.emit('room:error', {
+            code: 'KICKED_BY_ADMIN',
+            message: noticeMessage,
+          });
+          if (roomCode) {
+            void socket.leave(roomCode);
+          }
+        }
+      }
+    }
+    return roomCode;
+  };
+
   router.post(
     '/admin/players/:userId/kick',
     requireAuth,
@@ -606,34 +637,155 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
         res.status(400).json({ error: 'Invalid player ID', code: 'VALIDATION_ERROR' });
         return;
       }
-      const roomCode = deps.roomManager.getRoomCodeForUser(targetUserId);
-      if (roomCode) {
-        deps.matchManager?.kickPlayerFromMatch(roomCode, targetUserId);
-        const result = deps.roomManager.leaveRoom(targetUserId);
-        if (result?.closed) {
-          deps.matchManager?.cleanupMatch(roomCode);
-        } else if (result?.room && deps.io) {
-          deps.io.to(roomCode).emit('room:update', result.room);
-          deps.matchManager?.syncRoomAutoStart(roomCode);
-        }
-      }
-      if (targetUserId.startsWith('guest_')) {
-        deps.authService.kickGuestSession(targetUserId);
-      }
-      if (deps.io) {
-        for (const [, socket] of deps.io.sockets.sockets) {
-          if (socket.data.auth?.sub === targetUserId) {
-            socket.emit('room:error', {
-              code: 'KICKED_BY_ADMIN',
-              message: 'You were removed from the arena by the Superadmin.',
-            });
-            if (roomCode) {
-              void socket.leave(roomCode);
-            }
-          }
-        }
-      }
+      const roomCode = disconnectRemovedPlayer(
+        targetUserId,
+        'You were removed from the arena by the Superadmin.',
+      );
       res.json({ ok: true, userId: targetUserId, roomCode });
+    },
+  );
+
+  router.delete(
+    '/admin/users/:id',
+    requireAuth,
+    requireRole('admin', 'superadmin'),
+    requireCsrf,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const targetId = String(req.params.id ?? '').trim();
+      if (!targetId) {
+        res.status(400).json({ error: 'Invalid user ID', code: 'VALIDATION_ERROR' });
+        return;
+      }
+      if (targetId === req.auth!.sub) {
+        res.status(400).json({
+          error: 'You cannot delete your own active account',
+          code: 'INVALID_OPERATION',
+        });
+        return;
+      }
+      const existing = await deps.storage.findUserById(targetId);
+      if (!existing) {
+        res.status(404).json({ error: 'User not found', code: 'NOT_FOUND' });
+        return;
+      }
+      if (existing.role === 'superadmin') {
+        res.status(403).json({
+          error: 'Superadmin account cannot be deleted',
+          code: 'PROTECTED_SUPERADMIN',
+        });
+        return;
+      }
+      disconnectRemovedPlayer(targetId, 'Your account was removed by the Superadmin.');
+      const deletedCount = await deps.storage.deleteUsersByIds([targetId]);
+      res.json({ ok: true, deletedCount });
+    },
+  );
+
+  router.post(
+    '/admin/users/bulk-delete',
+    requireAuth,
+    requireRole('admin', 'superadmin'),
+    requireCsrf,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const parsed = adminBulkDeleteSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: parsed.error.issues[0]?.message ?? 'Invalid bulk delete payload',
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+      const filteredIds = parsed.data.ids.filter((id) => id !== req.auth!.sub);
+      for (const id of filteredIds) {
+        const existing = await deps.storage.findUserById(id);
+        if (existing && existing.role !== 'superadmin') {
+          disconnectRemovedPlayer(id, 'Your account was removed by the Superadmin.');
+        }
+      }
+      const deletedCount = await deps.storage.deleteUsersByIds(filteredIds);
+      res.json({ ok: true, deletedCount });
+    },
+  );
+
+  router.delete(
+    '/admin/guests/:id',
+    requireAuth,
+    requireRole('admin', 'superadmin'),
+    requireCsrf,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const guestId = String(req.params.id ?? '').trim();
+      if (!guestId) {
+        res.status(400).json({ error: 'Invalid guest ID', code: 'VALIDATION_ERROR' });
+        return;
+      }
+      disconnectRemovedPlayer(guestId, 'Your guest session was removed by the Superadmin.');
+      const deletedCount = await deps.storage.deleteGuestsByIds([guestId]);
+      if (deletedCount === 0) {
+        res.status(404).json({ error: 'Guest record not found', code: 'NOT_FOUND' });
+        return;
+      }
+      res.json({ ok: true, deletedCount });
+    },
+  );
+
+  router.post(
+    '/admin/guests/bulk-delete',
+    requireAuth,
+    requireRole('admin', 'superadmin'),
+    requireCsrf,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const parsed = adminBulkDeleteSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: parsed.error.issues[0]?.message ?? 'Invalid bulk delete payload',
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+      for (const id of parsed.data.ids) {
+        disconnectRemovedPlayer(id, 'Your guest session was removed by the Superadmin.');
+      }
+      const deletedCount = await deps.storage.deleteGuestsByIds(parsed.data.ids);
+      res.json({ ok: true, deletedCount });
+    },
+  );
+
+  router.delete(
+    '/admin/matches/:matchId',
+    requireAuth,
+    requireRole('admin', 'superadmin'),
+    requireCsrf,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const matchId = String(req.params.matchId ?? '').trim();
+      if (!matchId) {
+        res.status(400).json({ error: 'Invalid match ID', code: 'VALIDATION_ERROR' });
+        return;
+      }
+      const deletedCount = await deps.storage.deleteMatchesByIds([matchId]);
+      if (deletedCount === 0) {
+        res.status(404).json({ error: 'Match record not found', code: 'NOT_FOUND' });
+        return;
+      }
+      res.json({ ok: true, deletedCount });
+    },
+  );
+
+  router.post(
+    '/admin/matches/bulk-delete',
+    requireAuth,
+    requireRole('admin', 'superadmin'),
+    requireCsrf,
+    async (req: AuthenticatedRequest, res: Response) => {
+      const parsed = adminBulkDeleteSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: parsed.error.issues[0]?.message ?? 'Invalid bulk delete payload',
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+      const deletedCount = await deps.storage.deleteMatchesByIds(parsed.data.ids);
+      res.json({ ok: true, deletedCount });
     },
   );
 
