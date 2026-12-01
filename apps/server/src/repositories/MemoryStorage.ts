@@ -516,4 +516,47 @@ export class MemoryStorage implements IStorageRepository {
       statistics: { ...g.statistics },
     };
   }
+
+  async deleteUsersByIds(ids: string[]): Promise<number> {
+    let deleted = 0;
+    const idSet = new Set(ids);
+    for (const id of idSet) {
+      const user = this.users.get(id);
+      if (!user || user.role === 'superadmin') continue;
+      this.users.delete(id);
+      deleted += 1;
+      for (const [hash, rt] of this.refreshTokens.entries()) {
+        if (rt.userId === id) this.refreshTokens.delete(hash);
+      }
+      for (const [hash, pt] of this.resetTokens.entries()) {
+        if (pt.userId === id) this.resetTokens.delete(hash);
+      }
+    }
+    return deleted;
+  }
+
+  async deleteGuestsByIds(ids: string[]): Promise<number> {
+    let deleted = 0;
+    for (const id of ids) {
+      if (this.guests.delete(id)) {
+        deleted += 1;
+      }
+    }
+    return deleted;
+  }
+
+  async deleteMatchesByIds(matchIds: string[]): Promise<number> {
+    const idSet = new Set(matchIds);
+    let deleted = 0;
+    for (const matchId of idSet) {
+      if (this.matches.delete(matchId)) {
+        deleted += 1;
+      }
+      this.events.delete(matchId);
+    }
+    if (deleted > 0) {
+      this.matchOrder = this.matchOrder.filter((id) => !idSet.has(id));
+    }
+    return deleted;
+  }
 }

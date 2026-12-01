@@ -114,6 +114,9 @@ export interface IStorageRepository {
     guestId: string,
     customization: Partial<MascotCustomization>,
   ): Promise<StoredGuestRecord | null>;
+  deleteUsersByIds(ids: string[]): Promise<number>;
+  deleteGuestsByIds(ids: string[]): Promise<number>;
+  deleteMatchesByIds(matchIds: string[]): Promise<number>;
 }
 
 export function toPublicUserProfile(record: StoredUserRecord, isGuest = false): UserProfile {

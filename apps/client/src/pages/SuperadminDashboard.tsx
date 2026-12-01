@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Activity,
   Ban,
   CheckCircle2,
   Copy,
@@ -10,7 +9,6 @@ import {
   KeyRound,
   LogOut,
   Play,
-  RefreshCw,
   Search,
   ShieldAlert,
   Snowflake,
@@ -32,8 +30,6 @@ export function SuperadminDashboard() {
   const { user, setScreen, logout } = useGame();
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [autoRefresh, setAutoRefresh] = useState(true);
   const [tab, setTab] = useState<AdminTab>('rooms');
   const [searchQuery, setSearchQuery] = useState('');
   const [actionMsg, setActionMsg] = useState<string | null>(null);
@@ -47,8 +43,7 @@ export function SuperadminDashboard() {
 
   const isAuthorized = user?.role === 'superadmin' || user?.role === 'admin';
 
-  const loadOverview = useCallback(async (silent = false) => {
-    if (!silent) setRefreshing(true);
+  const loadOverview = useCallback(async () => {
     try {
       const data = await apiClient.getAdminOverview();
       setOverview(data);
@@ -57,22 +52,17 @@ export function SuperadminDashboard() {
       setActionErr(err instanceof Error ? err.message : 'Failed to load command center telemetry');
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }, []);
 
   useEffect(() => {
     if (!isAuthorized) return;
-    void loadOverview(false);
-  }, [isAuthorized, loadOverview]);
-
-  useEffect(() => {
-    if (!isAuthorized || !autoRefresh) return;
+    void loadOverview();
     const id = window.setInterval(() => {
-      void loadOverview(true);
+      void loadOverview();
     }, 2500);
     return () => window.clearInterval(id);
-  }, [isAuthorized, autoRefresh, loadOverview]);
+  }, [isAuthorized, loadOverview]);
 
   const runAction = async (
     key: string,
@@ -85,7 +75,7 @@ export function SuperadminDashboard() {
     try {
       await fn();
       setActionMsg(successText);
-      await loadOverview(true);
+      await loadOverview();
     } catch (err) {
       setActionErr(err instanceof Error ? err.message : 'Command execution failed');
     } finally {
@@ -156,223 +146,189 @@ export function SuperadminDashboard() {
 
   return (
     <ArcadeBackdrop>
-      <div className="mx-auto max-w-7xl px-4 py-6">
-        {/* Top Command Header */}
-        <header className="arcade-card mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-400/35 px-5 py-4">
+      <div className="flex h-screen flex-col overflow-hidden">
+        {/* Top Full-Width Navbar */}
+        <header className="arcade-card flex shrink-0 items-center justify-between gap-4 rounded-none border-x-0 border-t-0 border-b border-white/20 px-5 py-3">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 shadow-lg shadow-amber-500/25">
-              <Crown className="h-6 w-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-black tracking-wide text-white sm:text-xl">
-                  SUPERADMIN COMMAND CENTER
-                </h1>
-                <span className="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-200">
-                  {user.role === 'superadmin' ? 'Master Root' : 'Admin'}
-                </span>
-              </div>
-              <div className="text-xs font-semibold text-slate-300">
-                Signed in as <span className="text-amber-300">{user.username}</span>
-                {overview?.serverTime && (
-                  <span className="ml-2 text-slate-400">
-                    • Sync {new Date(overview.serverTime).toLocaleTimeString()}
-                  </span>
-                )}
-              </div>
-            </div>
+            <img
+              src="/images/logo-wordmark.png"
+              alt="BARF-PANI"
+              className="h-9 w-auto object-contain drop-shadow"
+            />
+            <h1 className="text-base font-black tracking-wide text-white sm:text-lg">
+              SUPERADMIN COMMAND CENTER
+            </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              onClick={() => setAutoRefresh((v) => !v)}
-              className={`glass-btn flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
-                autoRefresh
-                  ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
-                  : 'text-slate-300'
-              }`}
-            >
-              <Activity className={`h-3.5 w-3.5 ${autoRefresh ? 'animate-pulse' : ''}`} />
-              {autoRefresh ? 'Live Sync ON' : 'Live Sync OFF'}
-            </button>
+          <button
+            onClick={() => void logout()}
+            className="glass-btn flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-rose-200 transition hover:border-rose-400/50 hover:bg-rose-500/20"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Logout
+          </button>
+        </header>
 
-            <button
-              onClick={() => void loadOverview(false)}
-              disabled={refreshing}
-              className="glass-btn flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-slate-200 transition hover:text-white"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-              Refresh
-            </button>
+        {/* Fixed Left Sidebar + Scrollable Content Area */}
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
+          {/* Left Sidebar (Flush & Non-Scrollable) */}
+          <aside className="arcade-card flex w-full shrink-0 flex-col justify-between gap-3 rounded-none border-y-0 border-l-0 border-r border-white/20 p-3 lg:w-64">
+            <div className="flex flex-row gap-2 overflow-x-auto lg:flex-col lg:overflow-visible">
+              {(
+                [
+                  {
+                    id: 'rooms',
+                    label: 'Live Games & Rooms',
+                    count: overview?.counts.totalRooms ?? 0,
+                    icon: Gamepad2,
+                  },
+                  {
+                    id: 'guests',
+                    label: 'Guest Players',
+                    count: overview?.guests.length ?? 0,
+                    icon: Users,
+                  },
+                  {
+                    id: 'users',
+                    label: 'Registered Users',
+                    count: overview?.counts.registeredUsers ?? 0,
+                    icon: UserCheck,
+                  },
+                  {
+                    id: 'matches',
+                    label: 'Match Logs',
+                    count: overview?.recentMatches.length ?? 0,
+                    icon: Trophy,
+                  },
+                ] as const
+              ).map((item) => {
+                const Icon = item.icon;
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => setTab(item.id)}
+                    className={`flex shrink-0 items-center justify-between gap-2.5 rounded-2xl px-3.5 py-3 text-left text-xs font-black transition ${
+                      active
+                        ? 'bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20'
+                        : 'bg-white/5 text-slate-200 hover:bg-white/15'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span>{item.label}</span>
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-black ${
+                        active ? 'bg-slate-950/15 text-slate-950' : 'bg-white/10 text-slate-200'
+                      }`}
+                    >
+                      {item.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
             <button
               onClick={() => setScreen('menu')}
-              className="glass-btn flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-cyan-200 transition hover:border-cyan-400/50"
+              className="glass-btn hidden items-center justify-center gap-2 rounded-2xl px-3.5 py-3 text-xs font-black text-cyan-200 transition hover:border-cyan-400/50 lg:flex"
             >
-              <Gamepad2 className="h-3.5 w-3.5" />
+              <Gamepad2 className="h-4 w-4" />
               Game Menu
             </button>
-
-            <button
-              onClick={() => void logout()}
-              className="glass-btn flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold text-rose-200 transition hover:border-rose-400/50 hover:bg-rose-500/20"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Logout
-            </button>
-          </div>
-        </header>
-
-        {/* KPI Telemetry Row */}
-        <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="arcade-card rounded-2xl p-4">
-            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-300">
-              <span>Live Matches</span>
-              <Flame className="h-4 w-4 text-rose-400" />
-            </div>
-            <div className="mt-2 text-3xl font-black text-white">
-              {overview?.counts.liveMatches ?? 0}
-            </div>
-          </div>
-
-          <div className="arcade-card rounded-2xl p-4">
-            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-300">
-              <span>Active Rooms</span>
-              <Gamepad2 className="h-4 w-4 text-cyan-300" />
-            </div>
-            <div className="mt-2 text-3xl font-black text-white">
-              {overview?.counts.totalRooms ?? 0}
-            </div>
-          </div>
-
-          <div className="arcade-card rounded-2xl p-4">
-            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-300">
-              <span>Live Guests</span>
-              <Users className="h-4 w-4 text-amber-300" />
-            </div>
-            <div className="mt-2 text-3xl font-black text-white">
-              {overview?.counts.activeGuests ?? 0}
-            </div>
-          </div>
-
-          <div className="arcade-card rounded-2xl p-4">
-            <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-300">
-              <span>Registered Accounts</span>
-              <UserCheck className="h-4 w-4 text-emerald-300" />
-            </div>
-            <div className="mt-2 text-3xl font-black text-white">
-              {overview?.counts.registeredUsers ?? 0}
-            </div>
-          </div>
-        </div>
-
-        {/* Status / Reset Token Banners */}
-        {actionMsg && (
-          <div className="mb-4 flex items-center justify-between rounded-2xl border border-emerald-400/45 bg-emerald-500/20 px-4 py-2.5 text-xs font-bold text-emerald-100 backdrop-blur-md">
-            <span>{actionMsg}</span>
-            <button onClick={() => setActionMsg(null)} className="text-emerald-200 hover:text-white">
-              Dismiss
-            </button>
-          </div>
-        )}
-        {actionErr && (
-          <div className="mb-4 flex items-center justify-between rounded-2xl border border-rose-400/45 bg-rose-500/20 px-4 py-2.5 text-xs font-bold text-rose-100 backdrop-blur-md">
-            <span>{actionErr}</span>
-            <button onClick={() => setActionErr(null)} className="text-rose-200 hover:text-white">
-              Dismiss
-            </button>
-          </div>
-        )}
-        {issuedReset && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/50 bg-amber-500/20 px-4 py-3 text-xs text-amber-100 backdrop-blur-md">
-            <div>
-              <div className="font-black">
-                Single-Use Password Reset Token for {issuedReset.username}
-              </div>
-              <div className="mt-0.5 font-mono text-[11px] text-white">{issuedReset.token}</div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => void navigator.clipboard.writeText(issuedReset.token)}
-                className="flex items-center gap-1 rounded-lg bg-amber-400 px-3 py-1.5 font-black text-slate-950"
-              >
-                <Copy className="h-3.5 w-3.5" />
-                Copy Token
-              </button>
-              <button
-                onClick={() => setIssuedReset(null)}
-                className="rounded-lg bg-white/10 px-3 py-1.5 font-bold text-white"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Sidebar + Main Content Area */}
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-          {/* Left Sidebar Navigation */}
-          <aside className="arcade-card flex w-full shrink-0 flex-col gap-2 rounded-3xl p-3 lg:sticky lg:top-6 lg:w-64">
-            {(
-              [
-                {
-                  id: 'rooms',
-                  label: 'Live Games & Rooms',
-                  count: overview?.counts.totalRooms ?? 0,
-                  icon: Gamepad2,
-                },
-                {
-                  id: 'guests',
-                  label: 'Guest Players',
-                  count: overview?.guests.length ?? 0,
-                  icon: Users,
-                },
-                {
-                  id: 'users',
-                  label: 'Registered Users',
-                  count: overview?.counts.registeredUsers ?? 0,
-                  icon: UserCheck,
-                },
-                {
-                  id: 'matches',
-                  label: 'Match Logs',
-                  count: overview?.recentMatches.length ?? 0,
-                  icon: Trophy,
-                },
-              ] as const
-            ).map((item) => {
-              const Icon = item.icon;
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setTab(item.id)}
-                  className={`flex items-center justify-between gap-2.5 rounded-2xl px-3.5 py-3 text-left text-xs font-black transition ${
-                    active
-                      ? 'bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20'
-                      : 'bg-white/5 text-slate-200 hover:bg-white/15'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 font-mono text-[11px] font-black ${
-                      active ? 'bg-slate-950/15 text-slate-950' : 'bg-white/10 text-slate-200'
-                    }`}
-                  >
-                    {item.count}
-                  </span>
-                </button>
-              );
-            })}
           </aside>
 
-          {/* Right Main Workspace */}
-          <div className="min-w-0 flex-1 space-y-5">
+          {/* Right Workspace */}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-hidden p-4 sm:p-5">
+            {/* KPI Telemetry Row */}
+            <div className="grid shrink-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="arcade-card rounded-2xl p-3.5">
+                <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-300">
+                  <span>Live Matches</span>
+                  <Flame className="h-4 w-4 text-rose-400" />
+                </div>
+                <div className="mt-1.5 text-2xl font-black text-white">
+                  {overview?.counts.liveMatches ?? 0}
+                </div>
+              </div>
+
+              <div className="arcade-card rounded-2xl p-3.5">
+                <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-300">
+                  <span>Active Rooms</span>
+                  <Gamepad2 className="h-4 w-4 text-cyan-300" />
+                </div>
+                <div className="mt-1.5 text-2xl font-black text-white">
+                  {overview?.counts.totalRooms ?? 0}
+                </div>
+              </div>
+
+              <div className="arcade-card rounded-2xl p-3.5">
+                <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-300">
+                  <span>Live Guests</span>
+                  <Users className="h-4 w-4 text-amber-300" />
+                </div>
+                <div className="mt-1.5 text-2xl font-black text-white">
+                  {overview?.counts.activeGuests ?? 0}
+                </div>
+              </div>
+
+              <div className="arcade-card rounded-2xl p-3.5">
+                <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-300">
+                  <span>Registered Accounts</span>
+                  <UserCheck className="h-4 w-4 text-emerald-300" />
+                </div>
+                <div className="mt-1.5 text-2xl font-black text-white">
+                  {overview?.counts.registeredUsers ?? 0}
+                </div>
+              </div>
+            </div>
+
+            {/* Status / Reset Token Banners */}
+            {actionMsg && (
+              <div className="flex shrink-0 items-center justify-between rounded-2xl border border-emerald-400/45 bg-emerald-500/20 px-4 py-2 text-xs font-bold text-emerald-100 backdrop-blur-md">
+                <span>{actionMsg}</span>
+                <button onClick={() => setActionMsg(null)} className="text-emerald-200 hover:text-white">
+                  Dismiss
+                </button>
+              </div>
+            )}
+            {actionErr && (
+              <div className="flex shrink-0 items-center justify-between rounded-2xl border border-rose-400/45 bg-rose-500/20 px-4 py-2 text-xs font-bold text-rose-100 backdrop-blur-md">
+                <span>{actionErr}</span>
+                <button onClick={() => setActionErr(null)} className="text-rose-200 hover:text-white">
+                  Dismiss
+                </button>
+              </div>
+            )}
+            {issuedReset && (
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/50 bg-amber-500/20 px-4 py-2.5 text-xs text-amber-100 backdrop-blur-md">
+                <div>
+                  <div className="font-black">
+                    Single-Use Password Reset Token for {issuedReset.username}
+                  </div>
+                  <div className="mt-0.5 font-mono text-[11px] text-white">{issuedReset.token}</div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => void navigator.clipboard.writeText(issuedReset.token)}
+                    className="flex items-center gap-1 rounded-lg bg-amber-400 px-3 py-1.5 font-black text-slate-950"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy Token
+                  </button>
+                  <button
+                    onClick={() => setIssuedReset(null)}
+                    className="rounded-lg bg-white/10 px-3 py-1.5 font-bold text-white"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Search Bar */}
-            <div className="arcade-card flex items-center gap-3 rounded-2xl p-3">
+            <div className="arcade-card flex shrink-0 items-center gap-3 rounded-2xl p-2.5">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                 <input
@@ -385,11 +341,13 @@ export function SuperadminDashboard() {
               </div>
             </div>
 
-            {loading && !overview ? (
-              <div className="arcade-card rounded-3xl p-12 text-center text-sm font-bold text-slate-300">
-                Initializing Superadmin telemetry...
-              </div>
-            ) : null}
+            {/* Scrollable Data Container Only */}
+            <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+              {loading && !overview ? (
+                <div className="arcade-card rounded-3xl p-12 text-center text-sm font-bold text-slate-300">
+                  Initializing Superadmin telemetry...
+                </div>
+              ) : null}
 
         {/* TAB 1: LIVE GAMES & ROOMS MASTER CONTROL */}
         {tab === 'rooms' && overview && (
@@ -921,6 +879,7 @@ export function SuperadminDashboard() {
             </div>
           </div>
         )}
+            </div>
           </div>
         </div>
       </div>

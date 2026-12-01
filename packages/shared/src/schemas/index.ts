@@ -121,6 +121,12 @@ export const adminForceEndSchema = z
   })
   .strict();
 
+export const adminBulkDeleteSchema = z
+  .object({
+    ids: z.array(z.string().trim().min(1)).min(1, 'Select at least one record').max(200),
+  })
+  .strict();
+
 export const customizationSchema = z.object({
   barfColor: mascotColorSchema.optional(),
   paniColor: mascotColorSchema.optional(),
