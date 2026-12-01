@@ -238,6 +238,26 @@
   will-change: transform, opacity;
 }
 
+@keyframes popupSpringIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.92) translate3d(0, 18px, 0);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.015) translate3d(0, -2px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.animate-popup-in {
+  animation: popupSpringIn 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-splash-split-left,
   .animate-splash-split-right,

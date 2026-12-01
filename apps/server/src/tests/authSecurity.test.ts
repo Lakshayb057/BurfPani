@@ -454,7 +454,7 @@ describe('Complete Authentication Security Audit & Encryption Verification', () 
       .send({ isActive: false })
       .expect(403);
 
-    // Superadmin can kick guest and close room cleanly
+    // Superadmin can kick guest (auto-closes empty room) and close another active room cleanly
     await request(appInstance.app)
       .post(`/api/admin/players/${guestId}/kick`)
       .set('Authorization', `Bearer ${rootLogin.body.token}`)
@@ -462,11 +462,64 @@ describe('Complete Authentication Security Audit & Encryption Verification', () 
       .set('X-CSRF-Token', rootCookies.barf_pani_csrf)
       .expect(200);
 
+    const privRoomRes = await request(appInstance.app)
+      .post('/api/rooms')
+      .set('Authorization', `Bearer ${regRes.body.token}`)
+      .send({ visibility: 'private' })
+      .expect(201);
+
     await request(appInstance.app)
-      .post(`/api/admin/rooms/${roomCode}/close`)
+      .post(`/api/admin/rooms/${privRoomRes.body.room.roomCode}/close`)
       .set('Authorization', `Bearer ${rootLogin.body.token}`)
       .set('Cookie', buildCookieHeader(rootCookies))
       .set('X-CSRF-Token', rootCookies.barf_pani_csrf)
       .expect(200);
+  });
+
+  it('persists guest players in storage, enforces unique names across guests and users, and supports guest rename', async () => {
+    const g1 = await request(appInstance.app)
+      .post('/api/auth/guest')
+      .send({ username: 'UniqueGuestOne' })
+      .expect(201);
+    const g1Id = g1.body.user.id as string;
+    const g1Cookies = parseCookies(g1.headers['set-cookie'] as string[] | undefined);
+
+    const persisted = await storage.findGuestById(g1Id);
+    expect(persisted?.username).toBe('UniqueGuestOne');
+
+    // Duplicate guest name (case-insensitive) is rejected with 409
+    await request(appInstance.app)
+      .post('/api/auth/guest')
+      .send({ username: 'uniqueguestone' })
+      .expect(409);
+
+    // Second guest with distinct name succeeds
+    const g2 = await request(appInstance.app)
+      .post('/api/auth/guest')
+      .send({ username: 'UniqueGuestTwo' })
+      .expect(201);
+
+    // Renaming g1 to g2's taken name fails with 409
+    await request(appInstance.app)
+      .patch('/api/auth/guest/name')
+      .set('Authorization', `Bearer ${g1.body.token}`)
+      .set('Cookie', buildCookieHeader(g1Cookies))
+      .set('X-CSRF-Token', g1Cookies.barf_pani_csrf)
+      .send({ username: 'UniqueGuestTwo' })
+      .expect(409);
+
+    // Renaming g1 to a fresh unique name succeeds and persists
+    const renamed = await request(appInstance.app)
+      .patch('/api/auth/guest/name')
+      .set('Authorization', `Bearer ${g1.body.token}`)
+      .set('Cookie', buildCookieHeader(g1Cookies))
+      .set('X-CSRF-Token', g1Cookies.barf_pani_csrf)
+      .send({ username: 'RenamedGuestOne' })
+      .expect(200);
+    expect(renamed.body.user.username).toBe('RenamedGuestOne');
+
+    const persistedRenamed = await storage.findGuestById(g1Id);
+    expect(persistedRenamed?.username).toBe('RenamedGuestOne');
+    expect(g2.body.user.username).toBe('UniqueGuestTwo');
   });
 });

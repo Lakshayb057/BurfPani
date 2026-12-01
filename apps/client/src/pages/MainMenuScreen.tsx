@@ -15,6 +15,7 @@ import { ArcadeBackdrop, BrandTitle } from '../components/ArcadeDecor';
 import { MascotPreview } from '../components/MascotPreview';
 import { SettingsModal } from '../components/SettingsModal';
 import { useGame } from '../context/GameContext';
+import { GuestHubScreen } from './GuestHubScreen';
 
 export function MainMenuScreen() {
   const { user, setScreen, logout, findPublicMatch } = useGame();
@@ -23,6 +24,7 @@ export function MainMenuScreen() {
   const [showcasePose, setShowcasePose] = useState<'action' | 'frozen' | 'victory'>('action');
 
   if (!user) return null;
+  if (user.isGuest) return <GuestHubScreen />;
 
   const handleQuickPlay = async () => {
     setQuickMatching(true);

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import {
   DEFAULT_CUSTOMIZATION,
@@ -16,6 +17,7 @@ import {
   PasswordResetTokenModel,
   RefreshTokenModel,
 } from '../models/AuthSecurityModels.js';
+import { GuestModel, type GuestDocument } from '../models/GuestModel.js';
 import { UserModel, type UserDocument } from '../models/UserModel.js';
 import { MapModel, MatchEventModel, MatchModel } from '../models/MatchModels.js';
 import type {
@@ -24,6 +26,7 @@ import type {
   CreateUserInput,
   IStorageRepository,
   RefreshTokenRecord,
+  StoredGuestRecord,
   StoredUserRecord,
 } from './StorageRepository.js';
 
@@ -90,6 +93,10 @@ export class MongoStorage implements IStorageRepository {
       username: { $regex: `^${escapeRegex(input.username)}$`, $options: 'i' },
     });
     if (existingUsername) throw new Error('USERNAME_EXISTS');
+    const existingGuest = await GuestModel.findOne({
+      usernameLower: input.username.trim().toLowerCase(),
+    });
+    if (existingGuest) throw new Error('USERNAME_EXISTS');
 
     if (input.email) {
       const existingEmail = await UserModel.findOne({ email: input.email.toLowerCase() });
@@ -353,6 +360,28 @@ export class MongoStorage implements IStorageRepository {
       );
     }
 
+    const guestBulkOps = results.players
+      .filter((p) => p.isGuest)
+      .map((p) => ({
+        updateOne: {
+          filter: { guestId: p.userId },
+          update: {
+            $inc: {
+              'statistics.matchesPlayed': 1,
+              'statistics.matchesWon': p.isWinner ? 1 : 0,
+              'statistics.totalFreezes': p.uniqueFreezes,
+              'statistics.totalRescues': p.rescues,
+              'statistics.totalSurvivals': p.survived ? 1 : 0,
+              'statistics.totalScore': p.score,
+              'statistics.mvpCount': p.isMvpChaser ? 1 : 0,
+            },
+          },
+        },
+      }));
+    if (guestBulkOps.length > 0) {
+      await GuestModel.bulkWrite(guestBulkOps);
+    }
+
     const bulkOps = results.players
       .filter((p) => !p.isGuest && mongoose.Types.ObjectId.isValid(p.userId))
       .map((p) => ({
@@ -488,6 +517,102 @@ export class MongoStorage implements IStorageRepository {
       startedAt: doc.startedAt.toISOString(),
       endedAt: doc.endedAt ? doc.endedAt.toISOString() : doc.startedAt.toISOString(),
     }));
+  }
+
+  private mapGuestDoc(doc: GuestDocument): StoredGuestRecord {
+    return {
+      id: doc.guestId,
+      username: doc.username,
+      customization: {
+        barfColor: (doc.customization?.barfColor as MascotColorId) ?? DEFAULT_CUSTOMIZATION.barfColor,
+        paniColor: (doc.customization?.paniColor as MascotColorId) ?? DEFAULT_CUSTOMIZATION.paniColor,
+      },
+      statistics: {
+        matchesPlayed: doc.statistics?.matchesPlayed ?? 0,
+        matchesWon: doc.statistics?.matchesWon ?? 0,
+        totalFreezes: doc.statistics?.totalFreezes ?? 0,
+        totalRescues: doc.statistics?.totalRescues ?? 0,
+        totalSurvivals: doc.statistics?.totalSurvivals ?? 0,
+        totalScore: doc.statistics?.totalScore ?? 0,
+        mvpCount: doc.statistics?.mvpCount ?? 0,
+      },
+      createdAt: doc.createdAt,
+      updatedAt: doc.updatedAt,
+    };
+  }
+
+  private async assertUsernameAvailable(username: string, excludeGuestId?: string): Promise<void> {
+    const trimmed = username.trim();
+    const lower = trimmed.toLowerCase();
+    const [existingUser, existingGuest] = await Promise.all([
+      UserModel.findOne({ username: { $regex: `^${escapeRegex(trimmed)}$`, $options: 'i' } }),
+      GuestModel.findOne({
+        usernameLower: lower,
+        ...(excludeGuestId ? { guestId: { $ne: excludeGuestId } } : {}),
+      }),
+    ]);
+    if (existingUser || existingGuest) {
+      throw new Error('USERNAME_EXISTS');
+    }
+  }
+
+  async createGuestRecord(username: string): Promise<StoredGuestRecord> {
+    const trimmed = username.trim();
+    await this.assertUsernameAvailable(trimmed);
+    const guestId = `guest_${crypto.randomUUID()}`;
+    try {
+      const doc = await GuestModel.create({
+        guestId,
+        username: trimmed,
+        usernameLower: trimmed.toLowerCase(),
+        customization: { ...DEFAULT_CUSTOMIZATION },
+      });
+      return this.mapGuestDoc(doc);
+    } catch (err: unknown) {
+      const mongoErr = err as { code?: number };
+      if (mongoErr?.code === 11000) throw new Error('USERNAME_EXISTS');
+      throw err;
+    }
+  }
+
+  async findGuestById(guestId: string): Promise<StoredGuestRecord | null> {
+    const doc = await GuestModel.findOne({ guestId });
+    return doc ? this.mapGuestDoc(doc) : null;
+  }
+
+  async updateGuestUsername(
+    guestId: string,
+    newUsername: string,
+  ): Promise<StoredGuestRecord | null> {
+    const trimmed = newUsername.trim();
+    await this.assertUsernameAvailable(trimmed, guestId);
+    try {
+      const doc = await GuestModel.findOneAndUpdate(
+        { guestId },
+        { $set: { username: trimmed, usernameLower: trimmed.toLowerCase() } },
+        { new: true },
+      );
+      return doc ? this.mapGuestDoc(doc) : null;
+    } catch (err: unknown) {
+      const mongoErr = err as { code?: number };
+      if (mongoErr?.code === 11000) throw new Error('USERNAME_EXISTS');
+      throw err;
+    }
+  }
+
+  async updateGuestCustomization(
+    guestId: string,
+    customization: Partial<MascotCustomization>,
+  ): Promise<StoredGuestRecord | null> {
+    const updates: Record<string, string> = {};
+    if (customization.barfColor) updates['customization.barfColor'] = customization.barfColor;
+    if (customization.paniColor) updates['customization.paniColor'] = customization.paniColor;
+    const doc = await GuestModel.findOneAndUpdate(
+      { guestId },
+      { $set: updates },
+      { new: true },
+    );
+    return doc ? this.mapGuestDoc(doc) : null;
   }
 }
 

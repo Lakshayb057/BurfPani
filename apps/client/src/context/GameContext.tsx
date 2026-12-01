@@ -84,7 +84,8 @@ interface GameContextValue {
   clearPendingRoomCode: () => void;
   login: (usernameOrEmail: string, password: string) => Promise<void>;
   register: (username: string, email: string | undefined, password: string) => Promise<void>;
-  enterAsGuest: (username: string, mapId?: MapId | 'random') => Promise<void>;
+  enterAsGuest: (username: string) => Promise<void>;
+  updateGuestName: (username: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   updateCustomization: (patch: Partial<MascotCustomization>) => Promise<void>;
@@ -92,6 +93,7 @@ interface GameContextValue {
   createRoom: (visibility: RoomVisibility, settings?: Partial<RoomSettings>) => Promise<void>;
   joinRoom: (code: string) => Promise<void>;
   findPublicMatch: (mapId?: MapId | 'random') => Promise<void>;
+  cancelMatchmaking: () => void;
   leaveRoom: () => void;
   toggleReady: (ready: boolean) => void;
   updateRoomSettings: (visibility: RoomVisibility | undefined, settings: Partial<RoomSettings>) => Promise<void>;
@@ -140,9 +142,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
       sock.on('room:joined', (r) => {
         setRoom(r);
-        setScreen((prev) =>
-          prev === 'arena' ? prev : r.visibility === 'public' ? 'matchmaking' : 'lobby',
-        );
+        if (r.visibility !== 'public') {
+          setScreen((prev) => (prev === 'arena' ? prev : 'lobby'));
+        }
       });
 
       sock.on('room:update', (r) => {
@@ -448,9 +450,19 @@ export function GameProvider({ children }: { children: ReactNode }) {
     await initializeSession(res.token, res.user);
   };
 
-  const enterAsGuest = async (username: string, mapId: MapId | 'random' = 'random') => {
+  const enterAsGuest = async (username: string) => {
     const res = await apiClient.guest(username);
-    await initializeSession(res.token, res.user, true, 'matchmaking', mapId);
+    await initializeSession(res.token, res.user, false, 'menu');
+  };
+
+  const updateGuestName = async (username: string) => {
+    const res = await apiClient.updateGuestName(username);
+    setStoredToken(res.token);
+    setUser(res.user);
+    const sock = getSocket();
+    if (sock) {
+      sock.auth = { token: res.token };
+    }
   };
 
   const changePassword = async (currentPassword: string, newPassword: string) => {
@@ -526,7 +538,6 @@ export function GameProvider({ children }: { children: ReactNode }) {
       sock.emit('matchmaking:join', { mapId }, (ack) => {
         if (ack.ok) {
           setRoom(ack.room);
-          setScreen((prev) => (prev === 'arena' ? prev : 'matchmaking'));
           resolve();
         } else {
           setBannerError(ack.error);
@@ -534,6 +545,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
         }
       });
     });
+
+  const cancelMatchmaking = () => {
+    getSocket()?.emit('room:leave', () => {});
+    setRoom(null);
+    setCountdown(null);
+  };
 
   const leaveRoom = () => {
     audioManager.stopAmbientLoop();
@@ -603,6 +620,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         login,
         register,
         enterAsGuest,
+        updateGuestName,
         changePassword,
         logout,
         updateCustomization,
@@ -610,6 +628,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         createRoom,
         joinRoom,
         findPublicMatch,
+        cancelMatchmaking,
         leaveRoom,
         toggleReady,
         updateRoomSettings,

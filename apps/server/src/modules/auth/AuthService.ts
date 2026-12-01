@@ -171,35 +171,54 @@ export class AuthService {
     return { token, user, refreshToken };
   }
 
-  createGuestSession(username: string): SessionIssueResult {
-    const id = `guest_${crypto.randomUUID()}`;
+  async createGuestSession(username: string): Promise<SessionIssueResult> {
+    const created = await this.storage.createGuestRecord(username);
     const user: UserProfile = {
-      id,
-      username: username.trim(),
+      id: created.id,
+      username: created.username,
       role: 'player',
       isActive: true,
       isGuest: true,
-      customization: { ...DEFAULT_CUSTOMIZATION },
-      statistics: {
-        matchesPlayed: 0,
-        matchesWon: 0,
-        totalFreezes: 0,
-        totalRescues: 0,
-        totalSurvivals: 0,
-        totalScore: 0,
-        mvpCount: 0,
-      },
-      createdAt: new Date().toISOString(),
+      customization: { ...created.customization },
+      statistics: { ...created.statistics },
+      createdAt: created.createdAt.toISOString(),
     };
-    this.guestProfiles.set(id, user);
+    this.guestProfiles.set(user.id, user);
     const token = this.signToken({
-      sub: id,
+      sub: user.id,
       username: user.username,
       isGuest: true,
       role: 'player',
       tv: 0,
     });
-    const refreshToken = this.issueGuestRefreshToken(id);
+    const refreshToken = this.issueGuestRefreshToken(user.id);
+    return { token, user, refreshToken };
+  }
+
+  async updateGuestName(guestId: string, newUsername: string): Promise<SessionIssueResult> {
+    const updated = await this.storage.updateGuestUsername(guestId, newUsername);
+    if (!updated) {
+      throw new Error('GUEST_NOT_FOUND');
+    }
+    const user: UserProfile = {
+      id: updated.id,
+      username: updated.username,
+      role: 'player',
+      isActive: true,
+      isGuest: true,
+      customization: { ...updated.customization },
+      statistics: { ...updated.statistics },
+      createdAt: updated.createdAt.toISOString(),
+    };
+    this.guestProfiles.set(user.id, user);
+    const token = this.signToken({
+      sub: user.id,
+      username: user.username,
+      isGuest: true,
+      role: 'player',
+      tv: 0,
+    });
+    const refreshToken = this.issueGuestRefreshToken(user.id);
     return { token, user, refreshToken };
   }
 
@@ -438,6 +457,7 @@ export class AuthService {
     if (!guest) return null;
     if (customization.barfColor) guest.customization.barfColor = customization.barfColor;
     if (customization.paniColor) guest.customization.paniColor = customization.paniColor;
+    void this.storage.updateGuestCustomization(userId, customization).catch(() => {});
     return guest;
   }
 

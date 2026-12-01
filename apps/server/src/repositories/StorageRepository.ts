@@ -25,6 +25,15 @@ export interface StoredUserRecord {
   updatedAt: Date;
 }
 
+export interface StoredGuestRecord {
+  id: string;
+  username: string;
+  customization: MascotCustomization;
+  statistics: UserProfile['statistics'];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface CreateUserInput {
   username: string;
   email?: string;
@@ -97,6 +106,13 @@ export interface IStorageRepository {
   getGlobalLeaderboard(limit?: number): Promise<GlobalLeaderboardEntry[]>;
   listAllUsers(limit?: number): Promise<StoredUserRecord[]>;
   listRecentMatches(limit?: number): Promise<AdminRecentMatchSummary[]>;
+  createGuestRecord(username: string): Promise<StoredGuestRecord>;
+  findGuestById(guestId: string): Promise<StoredGuestRecord | null>;
+  updateGuestUsername(guestId: string, newUsername: string): Promise<StoredGuestRecord | null>;
+  updateGuestCustomization(
+    guestId: string,
+    customization: Partial<MascotCustomization>,
+  ): Promise<StoredGuestRecord | null>;
 }
 
 export function toPublicUserProfile(record: StoredUserRecord, isGuest = false): UserProfile {

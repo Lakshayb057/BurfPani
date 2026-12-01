@@ -1,9 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { MAP_LIST, passwordRuleSchema, usernameRuleSchema, type MapId } from '@barf-pani/shared';
-import { ArrowLeft, Shuffle } from 'lucide-react';
+import { passwordRuleSchema, usernameRuleSchema } from '@barf-pani/shared';
+import { ArrowLeft } from 'lucide-react';
 import { ArcadeBackdrop } from '../components/ArcadeDecor';
 import BarfPaniHomeScreen from '../components/BarfPaniHomeScreen';
-import { GroundThumbnail } from '../components/MapSelectionModal';
 import { MascotPreview } from '../components/MascotPreview';
 import { useGame } from '../context/GameContext';
 import { apiClient } from '../services/apiClient';
@@ -413,7 +412,6 @@ export function GuestEntryScreen() {
   const [name, setName] = useState(
     user?.isGuest ? user.username : `Runner${Math.floor(100 + Math.random() * 899)}`,
   );
-  const [mapId, setMapId] = useState<MapId | 'random'>('random');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -422,7 +420,7 @@ export function GuestEntryScreen() {
     setError(null);
     setBusy(true);
     try {
-      await enterAsGuest(name, mapId);
+      await enterAsGuest(name);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not enter as guest');
     } finally {
@@ -433,7 +431,7 @@ export function GuestEntryScreen() {
   return (
     <ArcadeBackdrop>
       <div className="flex min-h-screen items-center justify-center p-4">
-        <div className="arcade-card w-full max-w-lg rounded-3xl p-6 sm:p-8">
+        <div className="arcade-card w-full max-w-md rounded-3xl p-6 sm:p-8">
           <button
             onClick={() => setScreen('welcome')}
             className="glass-btn mb-4 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold text-white transition"
@@ -442,12 +440,12 @@ export function GuestEntryScreen() {
           </button>
 
           <div className="glass-subcard mb-4 flex items-center justify-center gap-4 rounded-2xl py-4">
-            <MascotPreview mascot="barf" color="red" state="chasing" size={76} />
+            <MascotPreview mascot="barf" color="red" state="chasing" size={82} />
             <div className="text-xs font-black text-amber-300">VS</div>
-            <MascotPreview mascot="pani" color="blue" state="running" size={76} facing="left" />
+            <MascotPreview mascot="pani" color="blue" state="running" size={82} facing="left" />
           </div>
 
-          <form onSubmit={(e) => void submit(e)} className="mt-4 space-y-4">
+          <form onSubmit={(e) => void submit(e)} className="mt-5 space-y-4">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-100">
                 Display Name
@@ -462,44 +460,6 @@ export function GuestEntryScreen() {
               />
             </div>
 
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-100">
-                Select Ground (5-Min Match • Starts at 4 Players)
-              </label>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                <button
-                  type="button"
-                  onClick={() => setMapId('random')}
-                  className={`flex items-center justify-center gap-2 rounded-xl border p-2.5 text-xs font-bold transition ${
-                    mapId === 'random'
-                      ? 'border-cyan-300 bg-cyan-400/25 text-white'
-                      : 'glass-subcard text-slate-200 hover:border-white/40'
-                  }`}
-                >
-                  <Shuffle className="h-4 w-4 shrink-0 text-cyan-300" />
-                  <span>Random</span>
-                </button>
-                {MAP_LIST.map((m) => {
-                  const active = mapId === m.id;
-                  return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() => setMapId(m.id)}
-                      className={`flex flex-col rounded-xl border p-1.5 text-left transition ${
-                        active
-                          ? 'border-cyan-300 bg-cyan-400/25 text-white'
-                          : 'glass-subcard text-slate-200 hover:border-white/40'
-                      }`}
-                    >
-                      <GroundThumbnail map={m} className="mb-1 h-10 w-full" />
-                      <span className="truncate text-[10px] font-bold">{m.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
             {error && (
               <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
                 {error}
@@ -510,7 +470,7 @@ export function GuestEntryScreen() {
               disabled={busy}
               className="w-full rounded-xl bg-gradient-to-r from-cyan-400 to-sky-500 py-3 text-sm font-black text-slate-950 shadow-lg shadow-cyan-500/20 hover:brightness-110 disabled:opacity-50"
             >
-              {busy ? 'Finding Ground...' : 'Start Matchmaking'}
+              {busy ? 'Entering...' : 'Start'}
             </button>
           </form>
         </div>

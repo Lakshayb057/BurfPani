@@ -15,6 +15,7 @@ import type {
   CreateUserInput,
   IStorageRepository,
   RefreshTokenRecord,
+  StoredGuestRecord,
   StoredUserRecord,
 } from './StorageRepository.js';
 
@@ -36,6 +37,7 @@ function stripSecretFields(record: StoredUserRecord): StoredUserRecord {
 
 export class MemoryStorage implements IStorageRepository {
   private users = new Map<string, StoredUserRecord>();
+  private guests = new Map<string, StoredGuestRecord>();
   private refreshTokens = new Map<string, RefreshTokenRecord>();
   private resetTokens = new Map<string, StoredResetTokenRecord>();
   private matches = new Map<string, MatchResultsPayload>();
@@ -48,6 +50,7 @@ export class MemoryStorage implements IStorageRepository {
 
   async close(): Promise<void> {
     this.users.clear();
+    this.guests.clear();
     this.refreshTokens.clear();
     this.resetTokens.clear();
     this.matches.clear();
@@ -65,6 +68,11 @@ export class MemoryStorage implements IStorageRepository {
       }
       if (lowerEmail && existing.email?.toLowerCase() === lowerEmail) {
         throw new Error('EMAIL_EXISTS');
+      }
+    }
+    for (const existingGuest of this.guests.values()) {
+      if (existingGuest.username.toLowerCase() === lowerUsername) {
+        throw new Error('USERNAME_EXISTS');
       }
     }
 
@@ -132,6 +140,11 @@ export class MemoryStorage implements IStorageRepository {
       const lower = patch.username.toLowerCase();
       for (const other of this.users.values()) {
         if (other.id !== id && other.username.toLowerCase() === lower) {
+          throw new Error('USERNAME_EXISTS');
+        }
+      }
+      for (const g of this.guests.values()) {
+        if (g.username.toLowerCase() === lower) {
           throw new Error('USERNAME_EXISTS');
         }
       }
@@ -292,7 +305,19 @@ export class MemoryStorage implements IStorageRepository {
     this.events.set(results.matchId, events);
 
     for (const player of results.players) {
-      if (player.isGuest) continue;
+      if (player.isGuest) {
+        const guest = this.guests.get(player.userId);
+        if (!guest) continue;
+        guest.statistics.matchesPlayed += 1;
+        if (player.isWinner) guest.statistics.matchesWon += 1;
+        guest.statistics.totalFreezes += player.uniqueFreezes;
+        guest.statistics.totalRescues += player.rescues;
+        if (player.survived) guest.statistics.totalSurvivals += 1;
+        guest.statistics.totalScore += player.score;
+        if (player.isMvpChaser) guest.statistics.mvpCount += 1;
+        guest.updatedAt = new Date();
+        continue;
+      }
       const user = this.users.get(player.userId);
       if (!user) continue;
       user.statistics.matchesPlayed += 1;
@@ -392,5 +417,92 @@ export class MemoryStorage implements IStorageRepository {
       });
     }
     return items;
+  }
+
+  private assertUsernameAvailable(username: string, excludeGuestId?: string): void {
+    const lower = username.trim().toLowerCase();
+    for (const u of this.users.values()) {
+      if (u.username.toLowerCase() === lower) {
+        throw new Error('USERNAME_EXISTS');
+      }
+    }
+    for (const g of this.guests.values()) {
+      if (g.id !== excludeGuestId && g.username.toLowerCase() === lower) {
+        throw new Error('USERNAME_EXISTS');
+      }
+    }
+  }
+
+  async createGuestRecord(username: string): Promise<StoredGuestRecord> {
+    const trimmed = username.trim();
+    this.assertUsernameAvailable(trimmed);
+    const now = new Date();
+    const record: StoredGuestRecord = {
+      id: `guest_${crypto.randomUUID()}`,
+      username: trimmed,
+      customization: { ...DEFAULT_CUSTOMIZATION },
+      statistics: {
+        matchesPlayed: 0,
+        matchesWon: 0,
+        totalFreezes: 0,
+        totalRescues: 0,
+        totalSurvivals: 0,
+        totalScore: 0,
+        mvpCount: 0,
+      },
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.guests.set(record.id, record);
+    return {
+      ...record,
+      customization: { ...record.customization },
+      statistics: { ...record.statistics },
+    };
+  }
+
+  async findGuestById(guestId: string): Promise<StoredGuestRecord | null> {
+    const g = this.guests.get(guestId);
+    if (!g) return null;
+    return {
+      ...g,
+      customization: { ...g.customization },
+      statistics: { ...g.statistics },
+    };
+  }
+
+  async updateGuestUsername(
+    guestId: string,
+    newUsername: string,
+  ): Promise<StoredGuestRecord | null> {
+    const g = this.guests.get(guestId);
+    if (!g) return null;
+    const trimmed = newUsername.trim();
+    if (trimmed.toLowerCase() !== g.username.toLowerCase()) {
+      this.assertUsernameAvailable(trimmed, guestId);
+    }
+    g.username = trimmed;
+    g.updatedAt = new Date();
+    return {
+      ...g,
+      customization: { ...g.customization },
+      statistics: { ...g.statistics },
+    };
+  }
+
+  async updateGuestCustomization(
+    guestId: string,
+    customization: Partial<MascotCustomization>,
+  ): Promise<StoredGuestRecord | null> {
+    const g = this.guests.get(guestId);
+    if (!g) return null;
+    if (customization.barfColor) g.customization.barfColor = customization.barfColor;
+    if (customization.paniColor) g.customization.paniColor = customization.paniColor;
+    g.updatedAt = new Date();
+    return {
+      ...g,
+      customization: { ...g.customization },
+      statistics: { ...g.statistics },
+    };
   }
 }

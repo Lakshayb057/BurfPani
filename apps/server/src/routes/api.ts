@@ -174,7 +174,7 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
     }
   });
 
-  router.post('/auth/guest', registerLimiter, (req, res: Response) => {
+  router.post('/auth/guest', registerLimiter, async (req, res: Response) => {
     const parsed = guestAuthSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -183,10 +183,67 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
       });
       return;
     }
-    const session = deps.authService.createGuestSession(parsed.data.username);
-    setSessionCookies(req, res, session.refreshToken);
-    res.status(201).json({ token: session.token, user: session.user });
+    try {
+      const session = await deps.authService.createGuestSession(parsed.data.username);
+      setSessionCookies(req, res, session.refreshToken);
+      res.status(201).json({ token: session.token, user: session.user });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg === 'USERNAME_EXISTS') {
+        res.status(409).json({
+          error: 'This name is already taken. Please choose a unique name.',
+          code: 'USERNAME_EXISTS',
+        });
+        return;
+      }
+      res.status(500).json({ error: 'Could not create guest session', code: 'INTERNAL_ERROR' });
+    }
   });
+
+  router.patch(
+    '/auth/guest/name',
+    requireAuth,
+    requireCsrf,
+    async (req: AuthenticatedRequest, res: Response) => {
+      if (!req.auth?.isGuest) {
+        res.status(403).json({
+          error: 'Only guest sessions can use guest name updates',
+          code: 'FORBIDDEN',
+        });
+        return;
+      }
+      const parsed = guestAuthSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: parsed.error.issues[0]?.message ?? 'Invalid guest display name',
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+      try {
+        const session = await deps.authService.updateGuestName(req.auth.sub, parsed.data.username);
+        setSessionCookies(req, res, session.refreshToken);
+        const updatedRoom = deps.roomManager.updatePlayerUsername(
+          req.auth.sub,
+          session.user.username,
+        );
+        if (updatedRoom && deps.io) {
+          deps.io.to(updatedRoom.roomCode).emit('room:update', updatedRoom);
+        }
+        res.json({ token: session.token, user: session.user });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg === 'USERNAME_EXISTS') {
+          res.status(409).json({
+            error: 'This name is already taken. Please choose a unique name.',
+            code: 'USERNAME_EXISTS',
+          });
+          return;
+        }
+        res.status(404).json({ error: 'Guest session not found', code: 'NOT_FOUND' });
+      }
+    },
+  );
 
   router.post('/auth/refresh', requireCsrf, async (req, res: Response) => {
     const refreshCookie = (req.cookies as Record<string, string> | undefined)?.[REFRESH_COOKIE_NAME];

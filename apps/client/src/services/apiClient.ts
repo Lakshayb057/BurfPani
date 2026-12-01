@@ -167,6 +167,13 @@ export const apiClient = {
     });
   },
 
+  updateGuestName(username: string): Promise<AuthResponse> {
+    return request<AuthResponse>('/auth/guest/name', {
+      method: 'PATCH',
+      body: JSON.stringify({ username }),
+    });
+  },
+
   logout(): Promise<{ ok: boolean }> {
     return request<{ ok: boolean }>('/auth/logout', { method: 'POST' }, false);
   },

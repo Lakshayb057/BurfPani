@@ -268,6 +268,17 @@ export class RoomManager {
     return this.toRoomInfo(room);
   }
 
+  updatePlayerUsername(userId: string, username: string): RoomInfo | null {
+    const code = this.userRoomMap.get(userId);
+    if (!code) return null;
+    const room = this.roomsByCode.get(code);
+    if (!room) return null;
+    const player = room.players.get(userId);
+    if (!player) return null;
+    player.username = username;
+    return this.toRoomInfo(room);
+  }
+
   setPlayerConnected(userId: string, connected: boolean): RoomInfo | null {
     const code = this.userRoomMap.get(userId);
     if (!code) return null;
