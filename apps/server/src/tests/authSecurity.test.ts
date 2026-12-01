@@ -522,4 +522,120 @@ describe('Complete Authentication Security Audit & Encryption Verification', () 
     expect(persistedRenamed?.username).toBe('RenamedGuestOne');
     expect(g2.body.user.username).toBe('UniqueGuestTwo');
   });
+
+  it('supports single and bulk deletion of guests, registered users, and match logs while protecting superadmin', async () => {
+    await appInstance.authService.ensureSuperadminSeeded();
+    const rootLogin = await request(appInstance.app)
+      .post('/api/auth/login')
+      .send({ usernameOrEmail: 'Superlucky@burf.pani', password: 'Lakshay@123' })
+      .expect(200);
+    const rootCookies = parseCookies(rootLogin.headers['set-cookie'] as string[] | undefined);
+    const rootId = rootLogin.body.user.id as string;
+
+    // Create 2 guests, 2 registered users, and 2 matches
+    const ga = await request(appInstance.app).post('/api/auth/guest').send({ username: 'DelGuestA' }).expect(201);
+    const gb = await request(appInstance.app).post('/api/auth/guest').send({ username: 'DelGuestB' }).expect(201);
+    const gc = await request(appInstance.app).post('/api/auth/guest').send({ username: 'DelGuestC' }).expect(201);
+
+    const ua = await request(appInstance.app).post('/api/auth/register').send({ username: 'DelUser_A1', password: 'Password123' }).expect(201);
+    const ub = await request(appInstance.app).post('/api/auth/register').send({ username: 'DelUser_B1', password: 'Password123' }).expect(201);
+    const uc = await request(appInstance.app).post('/api/auth/register').send({ username: 'DelUser_C1', password: 'Password123' }).expect(201);
+
+    await storage.saveMatchResults(
+      {
+        matchId: 'match-del-1',
+        roomCode: 'RM0001',
+        mapId: 'city_street',
+        startedAt: new Date().toISOString(),
+        endedAt: new Date().toISOString(),
+        durationSec: 300,
+        elapsedSec: 120,
+        winningTeam: 'barf',
+        reason: 'all_runners_frozen',
+        chaserLeaderboard: [],
+        players: [],
+      },
+      [],
+    );
+    await storage.saveMatchResults(
+      {
+        matchId: 'match-del-2',
+        roomCode: 'RM0002',
+        mapId: 'fun_park',
+        startedAt: new Date().toISOString(),
+        endedAt: new Date().toISOString(),
+        durationSec: 300,
+        elapsedSec: 300,
+        winningTeam: 'pani',
+        reason: 'timer_expired',
+        chaserLeaderboard: [],
+        players: [],
+      },
+      [],
+    );
+
+    // Superadmin cannot be deleted
+    await request(appInstance.app)
+      .delete(`/api/admin/users/${rootId}`)
+      .set('Authorization', `Bearer ${rootLogin.body.token}`)
+      .set('Cookie', buildCookieHeader(rootCookies))
+      .set('X-CSRF-Token', rootCookies.barf_pani_csrf)
+      .expect(400);
+
+    // Single + bulk delete guests
+    await request(appInstance.app)
+      .delete(`/api/admin/guests/${ga.body.user.id}`)
+      .set('Authorization', `Bearer ${rootLogin.body.token}`)
+      .set('Cookie', buildCookieHeader(rootCookies))
+      .set('X-CSRF-Token', rootCookies.barf_pani_csrf)
+      .expect(200);
+    expect(await storage.findGuestById(ga.body.user.id)).toBeNull();
+
+    const bulkGuestDel = await request(appInstance.app)
+      .post('/api/admin/guests/bulk-delete')
+      .set('Authorization', `Bearer ${rootLogin.body.token}`)
+      .set('Cookie', buildCookieHeader(rootCookies))
+      .set('X-CSRF-Token', rootCookies.barf_pani_csrf)
+      .send({ ids: [gb.body.user.id, gc.body.user.id] })
+      .expect(200);
+    expect(bulkGuestDel.body.deletedCount).toBe(2);
+
+    // Single + bulk delete users
+    await request(appInstance.app)
+      .delete(`/api/admin/users/${ua.body.user.id}`)
+      .set('Authorization', `Bearer ${rootLogin.body.token}`)
+      .set('Cookie', buildCookieHeader(rootCookies))
+      .set('X-CSRF-Token', rootCookies.barf_pani_csrf)
+      .expect(200);
+    expect(await storage.findUserById(ua.body.user.id)).toBeNull();
+
+    const bulkUserDel = await request(appInstance.app)
+      .post('/api/admin/users/bulk-delete')
+      .set('Authorization', `Bearer ${rootLogin.body.token}`)
+      .set('Cookie', buildCookieHeader(rootCookies))
+      .set('X-CSRF-Token', rootCookies.barf_pani_csrf)
+      .send({ ids: [ub.body.user.id, uc.body.user.id, rootId] })
+      .expect(200);
+    expect(bulkUserDel.body.deletedCount).toBe(2);
+    expect(await storage.findUserById(rootId)).not.toBeNull();
+
+    // Single + bulk delete matches
+    await request(appInstance.app)
+      .delete('/api/admin/matches/match-del-1')
+      .set('Authorization', `Bearer ${rootLogin.body.token}`)
+      .set('Cookie', buildCookieHeader(rootCookies))
+      .set('X-CSRF-Token', rootCookies.barf_pani_csrf)
+      .expect(200);
+    expect(await storage.getMatchById('match-del-1')).toBeNull();
+
+    const bulkMatchDel = await request(appInstance.app)
+      .post('/api/admin/matches/bulk-delete')
+      .set('Authorization', `Bearer ${rootLogin.body.token}`)
+      .set('Cookie', buildCookieHeader(rootCookies))
+      .set('X-CSRF-Token', rootCookies.barf_pani_csrf)
+      .send({ ids: ['match-del-2'] })
+      .expect(200);
+    expect(bulkMatchDel.body.deletedCount).toBe(1);
+    expect(await storage.getMatchById('match-del-2')).toBeNull();
+  });
 });

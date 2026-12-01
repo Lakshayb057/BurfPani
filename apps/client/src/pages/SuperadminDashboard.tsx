@@ -40,6 +40,12 @@ export function SuperadminDashboard() {
     token: string;
     expiresAt: string;
   } | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [confirmDelete, setConfirmDelete] = useState<{
+    kind: 'guests' | 'users' | 'matches';
+    ids: string[];
+    label: string;
+  } | null>(null);
 
   const isAuthorized = user?.role === 'superadmin' || user?.role === 'admin';
 
@@ -121,6 +127,54 @@ export function SuperadminDashboard() {
         u.role.toLowerCase().includes(q),
     );
   }, [overview?.users, q]);
+
+  const filteredMatches = useMemo(() => {
+    const matches = overview?.recentMatches ?? [];
+    if (!q) return matches;
+    return matches.filter(
+      (m) =>
+        m.matchId.toLowerCase().includes(q) ||
+        m.roomCode.toLowerCase().includes(q) ||
+        m.mapId.toLowerCase().includes(q) ||
+        m.winningTeam.toLowerCase().includes(q),
+    );
+  }, [overview?.recentMatches, q]);
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = (ids: string[]) => {
+    const allSelected = ids.length > 0 && ids.every((id) => selectedIds.has(id));
+    setSelectedIds(allSelected ? new Set() : new Set(ids));
+  };
+
+  const executeConfirmedDelete = async () => {
+    if (!confirmDelete) return;
+    const { kind, ids, label } = confirmDelete;
+    setConfirmDelete(null);
+    await runAction(`del-${kind}`, `Deleted ${label} from database`, async () => {
+      if (kind === 'guests') {
+        await (ids.length === 1
+          ? apiClient.adminDeleteGuest(ids[0])
+          : apiClient.adminBulkDeleteGuests(ids));
+      } else if (kind === 'users') {
+        await (ids.length === 1
+          ? apiClient.adminDeleteUser(ids[0])
+          : apiClient.adminBulkDeleteUsers(ids));
+      } else {
+        await (ids.length === 1
+          ? apiClient.adminDeleteMatch(ids[0])
+          : apiClient.adminBulkDeleteMatches(ids));
+      }
+      setSelectedIds(new Set());
+    });
+  };
 
   if (!user || !isAuthorized) {
     return (
@@ -207,7 +261,10 @@ export function SuperadminDashboard() {
                 return (
                   <button
                     key={item.id}
-                    onClick={() => setTab(item.id)}
+                    onClick={() => {
+                      setTab(item.id);
+                      setSelectedIds(new Set());
+                    }}
                     className={`flex shrink-0 items-center justify-between gap-2.5 rounded-2xl px-3.5 py-3 text-left text-xs font-black transition ${
                       active
                         ? 'bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20'
@@ -578,304 +635,517 @@ export function SuperadminDashboard() {
 
         {/* TAB 2: GUEST PLAYERS MONITOR */}
         {tab === 'guests' && overview && (
-          <div className="arcade-card overflow-hidden rounded-3xl">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-white/15 bg-slate-950/40 text-[11px] uppercase tracking-wider text-slate-300">
-                  <tr>
-                    <th className="px-4 py-3">Guest Name</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Room Code</th>
-                    <th className="px-4 py-3">Stats</th>
-                    <th className="px-4 py-3">Created</th>
-                    <th className="px-4 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/10">
-                  {filteredGuests.length === 0 ? (
+          <div className="space-y-3">
+            {selectedIds.size > 0 && (
+              <div className="arcade-card flex items-center justify-between rounded-2xl border border-rose-400/40 px-4 py-2.5 text-xs">
+                <span className="font-bold text-white">{selectedIds.size} guest(s) selected</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setSelectedIds(new Set())}
+                    className="rounded-lg bg-white/10 px-3 py-1.5 font-bold text-slate-200 hover:bg-white/20"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    disabled={busyKey !== null}
+                    onClick={() =>
+                      setConfirmDelete({
+                        kind: 'guests',
+                        ids: Array.from(selectedIds),
+                        label: `${selectedIds.size} guest record(s)`,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 font-black text-white hover:bg-rose-500"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete Selected
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="arcade-card overflow-hidden rounded-3xl">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-white/15 bg-slate-950/40 text-[11px] uppercase tracking-wider text-slate-300">
                     <tr>
-                      <td colSpan={6} className="px-4 py-10 text-center text-slate-300">
-                        No guest players found.
-                      </td>
+                      <th className="w-10 px-4 py-3">
+                        <input
+                          type="checkbox"
+                          checked={
+                            filteredGuests.length > 0 &&
+                            filteredGuests.every((g) => selectedIds.has(g.id))
+                          }
+                          onChange={() => toggleSelectAll(filteredGuests.map((g) => g.id))}
+                          className="h-4 w-4 accent-amber-400"
+                          aria-label="Select all guests"
+                        />
+                      </th>
+                      <th className="px-4 py-3">Guest Name</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Room Code</th>
+                      <th className="px-4 py-3">Stats</th>
+                      <th className="px-4 py-3">Created</th>
+                      <th className="px-4 py-3 text-right">Action</th>
                     </tr>
-                  ) : (
-                    filteredGuests.map((g) => (
-                      <tr key={g.id} className="hover:bg-white/5">
-                        <td className="px-4 py-3">
-                          <div className="font-bold text-white">{g.username}</div>
-                          <div className="font-mono text-[10px] text-slate-400">{g.id}</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${
-                              g.isOnline
-                                ? 'bg-emerald-500/20 text-emerald-200'
-                                : 'bg-slate-500/25 text-slate-300'
-                            }`}
-                          >
-                            {g.isOnline ? 'Online' : 'Saved'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          {g.roomCode ? (
-                            <span className="rounded-md bg-cyan-500/20 px-2 py-0.5 font-mono font-bold text-cyan-200">
-                              {g.roomCode}
-                            </span>
-                          ) : (
-                            <span className="text-slate-400">—</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3 text-slate-200">
-                          <div className="font-bold text-amber-300">
-                            {g.statistics?.totalScore ?? 0} pts • {g.statistics?.matchesWon ?? 0}/
-                            {g.statistics?.matchesPlayed ?? 0} wins
-                          </div>
-                          <div className="text-[10px] text-slate-400">
-                            Burf: {g.statistics?.totalFreezes ?? 0} • Pani:{' '}
-                            {g.statistics?.totalRescues ?? 0}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-slate-300">
-                          {new Date(g.createdAt).toLocaleString()}
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          {g.isOnline || g.roomCode ? (
-                            <button
-                              disabled={busyKey !== null}
-                              onClick={() =>
-                                void runAction(
-                                  `kick-guest-${g.id}`,
-                                  `Disconnected guest ${g.username}`,
-                                  () => apiClient.adminKickPlayer(g.id),
-                                )
-                              }
-                              className="inline-flex items-center gap-1 rounded-lg bg-rose-500/25 px-2.5 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-500/40"
-                            >
-                              <UserMinus className="h-3.5 w-3.5" />
-                              Kick Guest
-                            </button>
-                          ) : (
-                            <span className="text-[11px] text-slate-400">Offline</span>
-                          )}
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {filteredGuests.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-10 text-center text-slate-300">
+                          No guest players found.
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    ) : (
+                      filteredGuests.map((g) => (
+                        <tr key={g.id} className="hover:bg-white/5">
+                          <td className="px-4 py-3">
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.has(g.id)}
+                              onChange={() => toggleSelect(g.id)}
+                              className="h-4 w-4 accent-amber-400"
+                              aria-label={`Select ${g.username}`}
+                            />
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="font-bold text-white">{g.username}</div>
+                            <div className="font-mono text-[10px] text-slate-400">{g.id}</div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${
+                                g.isOnline
+                                  ? 'bg-emerald-500/20 text-emerald-200'
+                                  : 'bg-slate-500/25 text-slate-300'
+                              }`}
+                            >
+                              {g.isOnline ? 'Online' : 'Saved'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            {g.roomCode ? (
+                              <span className="rounded-md bg-cyan-500/20 px-2 py-0.5 font-mono font-bold text-cyan-200">
+                                {g.roomCode}
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-slate-200">
+                            <div className="font-bold text-amber-300">
+                              {g.statistics?.totalScore ?? 0} pts • {g.statistics?.matchesWon ?? 0}/
+                              {g.statistics?.matchesPlayed ?? 0} wins
+                            </div>
+                            <div className="text-[10px] text-slate-400">
+                              Burf: {g.statistics?.totalFreezes ?? 0} • Pani:{' '}
+                              {g.statistics?.totalRescues ?? 0}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-slate-300">
+                            {new Date(g.createdAt).toLocaleString()}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="flex justify-end gap-2">
+                              {(g.isOnline || g.roomCode) && (
+                                <button
+                                  disabled={busyKey !== null}
+                                  onClick={() =>
+                                    void runAction(
+                                      `kick-guest-${g.id}`,
+                                      `Disconnected guest ${g.username}`,
+                                      () => apiClient.adminKickPlayer(g.id),
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:bg-amber-500/35"
+                                >
+                                  <UserMinus className="h-3.5 w-3.5" />
+                                  Kick
+                                </button>
+                              )}
+                              <button
+                                disabled={busyKey !== null}
+                                onClick={() =>
+                                  setConfirmDelete({
+                                    kind: 'guests',
+                                    ids: [g.id],
+                                    label: `guest "${g.username}"`,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded-lg bg-rose-500/25 px-2.5 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-500/40"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Delete
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
 
         {/* TAB 3: REGISTERED PLAYERS DATABASE */}
         {tab === 'users' && overview && (
-          <div className="arcade-card overflow-hidden rounded-3xl">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-white/15 bg-slate-950/40 text-[11px] uppercase tracking-wider text-slate-300">
-                  <tr>
-                    <th className="px-4 py-3">Player</th>
-                    <th className="px-4 py-3">Email</th>
-                    <th className="px-4 py-3">Role</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Career Stats</th>
-                    <th className="px-4 py-3">Joined</th>
-                    <th className="px-4 py-3 text-right">Master Controls</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/10">
-                  {filteredUsers.length === 0 ? (
+          <div className="space-y-3">
+            {selectedIds.size > 0 && (
+              <div className="arcade-card flex items-center justify-between rounded-2xl border border-rose-400/40 px-4 py-2.5 text-xs">
+                <span className="font-bold text-white">{selectedIds.size} account(s) selected</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setSelectedIds(new Set())}
+                    className="rounded-lg bg-white/10 px-3 py-1.5 font-bold text-slate-200 hover:bg-white/20"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    disabled={busyKey !== null}
+                    onClick={() =>
+                      setConfirmDelete({
+                        kind: 'users',
+                        ids: Array.from(selectedIds),
+                        label: `${selectedIds.size} registered account(s)`,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 font-black text-white hover:bg-rose-500"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete Selected
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="arcade-card overflow-hidden rounded-3xl">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-white/15 bg-slate-950/40 text-[11px] uppercase tracking-wider text-slate-300">
                     <tr>
-                      <td colSpan={7} className="px-4 py-10 text-center text-slate-300">
-                        No registered players match your search.
-                      </td>
+                      <th className="w-10 px-4 py-3">
+                        <input
+                          type="checkbox"
+                          checked={
+                            filteredUsers.some((u) => u.role !== 'superadmin' && u.id !== user.id) &&
+                            filteredUsers
+                              .filter((u) => u.role !== 'superadmin' && u.id !== user.id)
+                              .every((u) => selectedIds.has(u.id))
+                          }
+                          onChange={() =>
+                            toggleSelectAll(
+                              filteredUsers
+                                .filter((u) => u.role !== 'superadmin' && u.id !== user.id)
+                                .map((u) => u.id),
+                            )
+                          }
+                          className="h-4 w-4 accent-amber-400"
+                          aria-label="Select all deletable users"
+                        />
+                      </th>
+                      <th className="px-4 py-3">Player</th>
+                      <th className="px-4 py-3">Email</th>
+                      <th className="px-4 py-3">Role</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Career Stats</th>
+                      <th className="px-4 py-3">Joined</th>
+                      <th className="px-4 py-3 text-right">Master Controls</th>
                     </tr>
-                  ) : (
-                    filteredUsers.map((u) => {
-                      const isRoot = u.role === 'superadmin';
-                      return (
-                        <tr key={u.id} className="hover:bg-white/5">
-                          <td className="px-4 py-3">
-                            <div className="flex items-center gap-1.5 font-bold text-white">
-                              {isRoot && <Crown className="h-3.5 w-3.5 text-amber-400" />}
-                              {u.username}
-                            </div>
-                            <div className="font-mono text-[10px] text-slate-400">{u.id}</div>
-                          </td>
-                          <td className="px-4 py-3 text-slate-300">{u.email || '—'}</td>
-                          <td className="px-4 py-3">
-                            {isRoot ? (
-                              <span className="rounded-md bg-amber-400/25 px-2 py-0.5 text-[11px] font-black uppercase text-amber-200">
-                                superadmin
-                              </span>
-                            ) : (
-                              <select
-                                value={u.role}
-                                disabled={busyKey !== null}
-                                onChange={(e) => {
-                                  const nextRole = e.target.value as Exclude<UserRole, 'superadmin'>;
-                                  void runAction(
-                                    `role-${u.id}`,
-                                    `Updated ${u.username} role to ${nextRole}`,
-                                    () => apiClient.adminUpdateUserAccess(u.id, { role: nextRole }),
-                                  );
-                                }}
-                                className="rounded-lg border border-white/20 bg-slate-950/70 px-2 py-1 text-xs font-bold text-white"
-                              >
-                                <option value="player">player</option>
-                                <option value="moderator">moderator</option>
-                                <option value="admin">admin</option>
-                              </select>
-                            )}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span
-                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${
-                                u.isActive
-                                  ? 'bg-emerald-500/20 text-emerald-200'
-                                  : 'bg-rose-500/25 text-rose-200'
-                              }`}
-                            >
-                              {u.isActive ? (
-                                <>
-                                  <CheckCircle2 className="h-3 w-3" /> Active
-                                </>
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {filteredUsers.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="px-4 py-10 text-center text-slate-300">
+                          No registered players match your search.
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredUsers.map((u) => {
+                        const isRoot = u.role === 'superadmin';
+                        const isSelf = u.id === user.id;
+                        return (
+                          <tr key={u.id} className="hover:bg-white/5">
+                            <td className="px-4 py-3">
+                              {!isRoot && !isSelf ? (
+                                <input
+                                  type="checkbox"
+                                  checked={selectedIds.has(u.id)}
+                                  onChange={() => toggleSelect(u.id)}
+                                  className="h-4 w-4 accent-amber-400"
+                                  aria-label={`Select ${u.username}`}
+                                />
+                              ) : null}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center gap-1.5 font-bold text-white">
+                                {isRoot && <Crown className="h-3.5 w-3.5 text-amber-400" />}
+                                {u.username}
+                              </div>
+                              <div className="font-mono text-[10px] text-slate-400">{u.id}</div>
+                            </td>
+                            <td className="px-4 py-3 text-slate-300">{u.email || '—'}</td>
+                            <td className="px-4 py-3">
+                              {isRoot ? (
+                                <span className="rounded-md bg-amber-400/25 px-2 py-0.5 text-[11px] font-black uppercase text-amber-200">
+                                  superadmin
+                                </span>
                               ) : (
-                                <>
-                                  <Ban className="h-3 w-3" /> Disabled
-                                </>
+                                <select
+                                  value={u.role}
+                                  disabled={busyKey !== null}
+                                  onChange={(e) => {
+                                    const nextRole = e.target.value as Exclude<UserRole, 'superadmin'>;
+                                    void runAction(
+                                      `role-${u.id}`,
+                                      `Updated ${u.username} role to ${nextRole}`,
+                                      () => apiClient.adminUpdateUserAccess(u.id, { role: nextRole }),
+                                    );
+                                  }}
+                                  className="rounded-lg border border-white/20 bg-slate-950/70 px-2 py-1 text-xs font-bold text-white"
+                                >
+                                  <option value="player">player</option>
+                                  <option value="moderator">moderator</option>
+                                  <option value="admin">admin</option>
+                                </select>
                               )}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-slate-200">
-                            <div className="font-bold text-amber-300">
-                              {u.statistics.totalScore} pts • {u.statistics.matchesWon}/{u.statistics.matchesPlayed} wins
-                            </div>
-                            <div className="text-[10px] text-slate-400">
-                              Burf: {u.statistics.totalFreezes} • Pani: {u.statistics.totalRescues}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 text-slate-300">
-                            {new Date(u.createdAt).toLocaleDateString()}
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="flex justify-end gap-2">
-                              {!isRoot && (
+                            </td>
+                            <td className="px-4 py-3">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${
+                                  u.isActive
+                                    ? 'bg-emerald-500/20 text-emerald-200'
+                                    : 'bg-rose-500/25 text-rose-200'
+                                }`}
+                              >
+                                {u.isActive ? (
+                                  <>
+                                    <CheckCircle2 className="h-3 w-3" /> Active
+                                  </>
+                                ) : (
+                                  <>
+                                    <Ban className="h-3 w-3" /> Disabled
+                                  </>
+                                )}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-slate-200">
+                              <div className="font-bold text-amber-300">
+                                {u.statistics.totalScore} pts • {u.statistics.matchesWon}/{u.statistics.matchesPlayed} wins
+                              </div>
+                              <div className="text-[10px] text-slate-400">
+                                Burf: {u.statistics.totalFreezes} • Pani: {u.statistics.totalRescues}
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-slate-300">
+                              {new Date(u.createdAt).toLocaleDateString()}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <div className="flex justify-end gap-2">
+                                {!isRoot && (
+                                  <button
+                                    disabled={busyKey !== null}
+                                    onClick={() =>
+                                      void runAction(
+                                        `ban-${u.id}`,
+                                        `${u.isActive ? 'Deactivated' : 'Reactivated'} ${u.username}`,
+                                        () =>
+                                          apiClient.adminUpdateUserAccess(u.id, {
+                                            isActive: !u.isActive,
+                                          }),
+                                      )
+                                    }
+                                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                                      u.isActive
+                                        ? 'bg-amber-500/20 text-amber-200 hover:bg-amber-500/35'
+                                        : 'bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/35'
+                                    }`}
+                                  >
+                                    {u.isActive ? 'Disable' : 'Enable'}
+                                  </button>
+                                )}
                                 <button
                                   disabled={busyKey !== null}
-                                  onClick={() =>
-                                    void runAction(
-                                      `ban-${u.id}`,
-                                      `${u.isActive ? 'Deactivated' : 'Reactivated'} ${u.username}`,
-                                      () =>
-                                        apiClient.adminUpdateUserAccess(u.id, {
-                                          isActive: !u.isActive,
-                                        }),
-                                    )
-                                  }
-                                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                                    u.isActive
-                                      ? 'bg-rose-500/20 text-rose-200 hover:bg-rose-500/35'
-                                      : 'bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/35'
-                                  }`}
+                                  onClick={async () => {
+                                    setBusyKey(`reset-${u.id}`);
+                                    setActionErr(null);
+                                    try {
+                                      const issued = await apiClient.adminIssueResetToken(u.id);
+                                      setIssuedReset({
+                                        username: u.username,
+                                        token: issued.resetToken,
+                                        expiresAt: issued.expiresAt,
+                                      });
+                                    } catch (err) {
+                                      setActionErr(
+                                        err instanceof Error
+                                          ? err.message
+                                          : 'Failed to generate reset token',
+                                      );
+                                    } finally {
+                                      setBusyKey(null);
+                                    }
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-cyan-400/20 px-2.5 py-1 text-[11px] font-bold text-cyan-200 hover:bg-cyan-400/35"
                                 >
-                                  {u.isActive ? 'Disable' : 'Enable'}
+                                  <KeyRound className="h-3 w-3" />
+                                  Reset Token
                                 </button>
-                              )}
-                              <button
-                                disabled={busyKey !== null}
-                                onClick={async () => {
-                                  setBusyKey(`reset-${u.id}`);
-                                  setActionErr(null);
-                                  try {
-                                    const issued = await apiClient.adminIssueResetToken(u.id);
-                                    setIssuedReset({
-                                      username: u.username,
-                                      token: issued.resetToken,
-                                      expiresAt: issued.expiresAt,
-                                    });
-                                  } catch (err) {
-                                    setActionErr(
-                                      err instanceof Error
-                                        ? err.message
-                                        : 'Failed to generate reset token',
-                                    );
-                                  } finally {
-                                    setBusyKey(null);
-                                  }
-                                }}
-                                className="inline-flex items-center gap-1 rounded-lg bg-amber-400/20 px-2.5 py-1 text-[11px] font-bold text-amber-200 hover:bg-amber-400/35"
-                              >
-                                <KeyRound className="h-3 w-3" />
-                                Reset Token
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
+                                {!isRoot && !isSelf && (
+                                  <button
+                                    disabled={busyKey !== null}
+                                    onClick={() =>
+                                      setConfirmDelete({
+                                        kind: 'users',
+                                        ids: [u.id],
+                                        label: `account "${u.username}"`,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-lg bg-rose-500/25 px-2.5 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-500/40"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                    Delete
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
 
         {/* TAB 4: RECENT MATCH LOGS */}
         {tab === 'matches' && overview && (
-          <div className="arcade-card overflow-hidden rounded-3xl">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-white/15 bg-slate-950/40 text-[11px] uppercase tracking-wider text-slate-300">
-                  <tr>
-                    <th className="px-4 py-3">Match ID</th>
-                    <th className="px-4 py-3">Room</th>
-                    <th className="px-4 py-3">Map</th>
-                    <th className="px-4 py-3">Winner</th>
-                    <th className="px-4 py-3">Reason</th>
-                    <th className="px-4 py-3">Players</th>
-                    <th className="px-4 py-3">Ended</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/10">
-                  {overview.recentMatches.length === 0 ? (
+          <div className="space-y-3">
+            {selectedIds.size > 0 && (
+              <div className="arcade-card flex items-center justify-between rounded-2xl border border-rose-400/40 px-4 py-2.5 text-xs">
+                <span className="font-bold text-white">{selectedIds.size} match log(s) selected</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setSelectedIds(new Set())}
+                    className="rounded-lg bg-white/10 px-3 py-1.5 font-bold text-slate-200 hover:bg-white/20"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    disabled={busyKey !== null}
+                    onClick={() =>
+                      setConfirmDelete({
+                        kind: 'matches',
+                        ids: Array.from(selectedIds),
+                        label: `${selectedIds.size} match log(s)`,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 font-black text-white hover:bg-rose-500"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete Selected
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="arcade-card overflow-hidden rounded-3xl">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-white/15 bg-slate-950/40 text-[11px] uppercase tracking-wider text-slate-300">
                     <tr>
-                      <td colSpan={7} className="px-4 py-10 text-center text-slate-300">
-                        No completed matches recorded yet.
-                      </td>
+                      <th className="w-10 px-4 py-3">
+                        <input
+                          type="checkbox"
+                          checked={
+                            filteredMatches.length > 0 &&
+                            filteredMatches.every((m) => selectedIds.has(m.matchId))
+                          }
+                          onChange={() =>
+                            toggleSelectAll(filteredMatches.map((m) => m.matchId))
+                          }
+                          className="h-4 w-4 accent-amber-400"
+                          aria-label="Select all match logs"
+                        />
+                      </th>
+                      <th className="px-4 py-3">Match ID</th>
+                      <th className="px-4 py-3">Room</th>
+                      <th className="px-4 py-3">Map</th>
+                      <th className="px-4 py-3">Winner</th>
+                      <th className="px-4 py-3">Reason</th>
+                      <th className="px-4 py-3">Players</th>
+                      <th className="px-4 py-3">Ended</th>
+                      <th className="px-4 py-3 text-right">Action</th>
                     </tr>
-                  ) : (
-                    overview.recentMatches.map((m) => (
-                      <tr key={m.matchId} className="hover:bg-white/5">
-                        <td className="px-4 py-3 font-mono text-[11px] text-slate-300">
-                          {m.matchId}
-                        </td>
-                        <td className="px-4 py-3 font-mono font-bold text-cyan-200">
-                          {m.roomCode}
-                        </td>
-                        <td className="px-4 py-3 text-slate-200">{m.mapId}</td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase ${
-                              m.winningTeam === 'barf'
-                                ? 'bg-rose-500/25 text-rose-200'
-                                : 'bg-cyan-500/25 text-cyan-200'
-                            }`}
-                          >
-                            <Snowflake className="h-3 w-3" />
-                            {m.winningTeam}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-slate-300">{m.reason}</td>
-                        <td className="px-4 py-3 font-bold text-white">{m.playerCount}</td>
-                        <td className="px-4 py-3 text-slate-300">
-                          {new Date(m.endedAt).toLocaleString()}
+                  </thead>
+                  <tbody className="divide-y divide-white/10">
+                    {filteredMatches.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="px-4 py-10 text-center text-slate-300">
+                          No completed matches recorded yet.
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    ) : (
+                      filteredMatches.map((m) => (
+                        <tr key={m.matchId} className="hover:bg-white/5">
+                          <td className="px-4 py-3">
+                            <input
+                              type="checkbox"
+                              checked={selectedIds.has(m.matchId)}
+                              onChange={() => toggleSelect(m.matchId)}
+                              className="h-4 w-4 accent-amber-400"
+                              aria-label={`Select match ${m.matchId}`}
+                            />
+                          </td>
+                          <td className="px-4 py-3 font-mono text-[11px] text-slate-300">
+                            {m.matchId}
+                          </td>
+                          <td className="px-4 py-3 font-mono font-bold text-cyan-200">
+                            {m.roomCode}
+                          </td>
+                          <td className="px-4 py-3 text-slate-200">{m.mapId}</td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase ${
+                                m.winningTeam === 'barf'
+                                  ? 'bg-rose-500/25 text-rose-200'
+                                  : 'bg-cyan-500/25 text-cyan-200'
+                              }`}
+                            >
+                              <Snowflake className="h-3 w-3" />
+                              {m.winningTeam}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-slate-300">{m.reason}</td>
+                          <td className="px-4 py-3 font-bold text-white">{m.playerCount}</td>
+                          <td className="px-4 py-3 text-slate-300">
+                            {new Date(m.endedAt).toLocaleString()}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              disabled={busyKey !== null}
+                              onClick={() =>
+                                setConfirmDelete({
+                                  kind: 'matches',
+                                  ids: [m.matchId],
+                                  label: `match "${m.matchId.slice(0, 8)}..."`,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded-lg bg-rose-500/25 px-2.5 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-500/40"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Delete
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
@@ -883,6 +1153,35 @@ export function SuperadminDashboard() {
           </div>
         </div>
       </div>
+
+      {/* Permanent Delete Confirmation Modal */}
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-md">
+          <div className="glass-modal animate-popup-in w-full max-w-md rounded-3xl p-6">
+            <h2 className="text-lg font-black text-white">Confirm Permanent Delete</h2>
+            <p className="mt-2 text-xs leading-relaxed text-slate-200">
+              Are you sure you want to permanently delete{' '}
+              <span className="font-black text-rose-300">{confirmDelete.label}</span> from the
+              database? This action cannot be undone.
+            </p>
+            <div className="mt-5 flex justify-end gap-2.5">
+              <button
+                onClick={() => setConfirmDelete(null)}
+                className="glass-btn rounded-xl px-4 py-2 text-xs font-bold text-white"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => void executeConfirmedDelete()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-black text-white hover:bg-rose-500"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Delete Permanently
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </ArcadeBackdrop>
   );
 }
