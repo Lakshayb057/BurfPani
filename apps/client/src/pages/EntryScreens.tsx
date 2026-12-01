@@ -408,19 +408,22 @@ export function AuthScreen() {
 }
 
 export function GuestEntryScreen() {
-  const { user, setScreen, enterAsGuest } = useGame();
-  const [name, setName] = useState(
-    user?.isGuest ? user.username : `Runner${Math.floor(100 + Math.random() * 899)}`,
-  );
+  const { setScreen, enterAsGuest } = useGame();
+  const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    const trimmed = name.trim();
+    if (trimmed.length < 2) {
+      setError('Please enter a display name (at least 2 characters).');
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
-      await enterAsGuest(name);
+      await enterAsGuest(trimmed);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not enter as guest');
     } finally {
@@ -456,6 +459,7 @@ export function GuestEntryScreen() {
                 maxLength={20}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                placeholder="Enter your unique name"
                 className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm font-semibold"
               />
             </div>

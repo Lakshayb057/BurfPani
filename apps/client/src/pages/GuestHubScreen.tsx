@@ -89,54 +89,48 @@ export function GuestHubScreen() {
   return (
     <ArcadeBackdrop>
       <div className="animate-popup-in relative flex min-h-screen flex-col justify-between p-4 sm:p-6">
-        {/* TOP-LEFT: Mascot + Filled Name + Settings Gear Icon */}
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="arcade-card flex items-center gap-2.5 rounded-2xl px-3.5 py-2">
-              <MascotPreview
-                mascot="pani"
-                color={user.customization.paniColor}
-                state="idle"
-                size={36}
-                animate={false}
-              />
-              <span className="text-sm font-black tracking-wide text-white">
-                {user.username}
-              </span>
-            </div>
-
-            <button
-              onClick={openSettings}
-              className="glass-btn flex h-12 w-12 items-center justify-center rounded-2xl text-white transition hover:border-cyan-300/60"
-              title="Settings"
-              aria-label="Guest Settings"
-            >
-              <Settings className="h-5 w-5" />
-            </button>
+        {/* TOP-LEFT: Mascot + Larger Name | TOP-RIGHT: Borderless Settings Icon */}
+        <div className="flex items-center justify-between">
+          <div className="arcade-card flex items-center gap-3 rounded-2xl px-4 py-2.5">
+            <MascotPreview
+              mascot="pani"
+              color={user.customization.paniColor}
+              state="idle"
+              size={42}
+              animate={false}
+            />
+            <span className="text-lg font-black tracking-wide text-white sm:text-xl">
+              {user.username}
+            </span>
           </div>
+
+          <button
+            onClick={openSettings}
+            className="p-2 text-white/90 drop-shadow-md transition hover:scale-110 hover:text-white"
+            title="Settings"
+            aria-label="Guest Settings"
+          >
+            <Settings className="h-7 w-7" />
+          </button>
         </div>
 
-        {/* MIDDLE: Left Vertical Ground List + Center Mascot / Circular "Setting up ground" */}
-        <div className="my-6 grid flex-1 items-center gap-6 lg:grid-cols-12">
-          {/* Left Side: Vertical Ground List (one below another) */}
-          <div className="arcade-card flex flex-col gap-2 rounded-3xl p-3 lg:col-span-4 xl:col-span-3">
+        {/* MIDDLE: Left Scrollable Ground Images + Center Mascot / Circular "Setting up ground" */}
+        <div className="my-4 grid flex-1 items-center gap-6 lg:grid-cols-12">
+          {/* Left Side: Scrollable Vertical Ground Images Only (no text labels) */}
+          <div className="arcade-card flex max-h-[58vh] w-44 flex-col gap-2.5 overflow-y-auto rounded-3xl p-3 sm:w-48 lg:col-span-3">
             <button
               type="button"
               disabled={isQueuing}
               onClick={() => setSelectedMapId('random')}
-              className={`flex items-center gap-3 rounded-2xl border p-2.5 text-left transition disabled:opacity-60 ${
+              title="Random Ground"
+              aria-label="Random Ground"
+              className={`flex h-20 w-full shrink-0 items-center justify-center rounded-2xl border transition disabled:opacity-60 ${
                 selectedMapId === 'random'
-                  ? 'border-cyan-300 bg-cyan-400/25 text-white shadow-lg shadow-cyan-500/15'
+                  ? 'border-cyan-300 bg-cyan-400/25 text-white shadow-lg shadow-cyan-500/20'
                   : 'glass-subcard text-slate-200 hover:border-white/40'
               }`}
             >
-              <div className="flex h-11 w-16 shrink-0 items-center justify-center rounded-xl bg-slate-950/50">
-                <Shuffle className="h-5 w-5 text-cyan-300" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-xs font-black">Random Ground</div>
-                <div className="text-[10px] font-semibold text-slate-300">5-Min Match</div>
-              </div>
+              <Shuffle className="h-7 w-7 text-cyan-300" />
             </button>
 
             {MAP_LIST.map((m) => {
@@ -147,24 +141,22 @@ export function GuestHubScreen() {
                   type="button"
                   disabled={isQueuing}
                   onClick={() => setSelectedMapId(m.id)}
-                  className={`flex items-center gap-3 rounded-2xl border p-2 text-left transition disabled:opacity-60 ${
+                  title={m.name}
+                  aria-label={m.name}
+                  className={`shrink-0 overflow-hidden rounded-2xl border p-1 transition disabled:opacity-60 ${
                     active
-                      ? 'border-cyan-300 bg-cyan-400/25 text-white shadow-lg shadow-cyan-500/15'
-                      : 'glass-subcard text-slate-200 hover:border-white/40'
+                      ? 'border-cyan-300 bg-cyan-400/25 shadow-lg shadow-cyan-500/20'
+                      : 'glass-subcard hover:border-white/40'
                   }`}
                 >
-                  <GroundThumbnail map={m} className="h-11 w-16 shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs font-black">{m.name}</div>
-                    <div className="text-[10px] font-semibold text-slate-300">5-Min Match</div>
-                  </div>
+                  <GroundThumbnail map={m} className="h-20 w-full" />
                 </button>
               );
             })}
           </div>
 
           {/* Center: Mascot Showcase OR Circular Progress Bar ("Setting up ground") + Cancel */}
-          <div className="flex flex-col items-center justify-center lg:col-span-8 xl:col-span-9">
+          <div className="flex flex-col items-center justify-center lg:col-span-9">
             {isQueuing ? (
               <div className="arcade-card animate-popup-in flex flex-col items-center rounded-3xl px-10 py-8 text-center">
                 {/* Circular Progress Bar */}
@@ -240,8 +232,8 @@ export function GuestHubScreen() {
           </div>
         </div>
 
-        {/* BOTTOM-RIGHT: Start Match Button */}
-        <div className="flex justify-end">
+        {/* BOTTOM-LEFT: Start Match Button */}
+        <div className="flex justify-start">
           <button
             onClick={() => void handleStartMatch()}
             disabled={isQueuing}
