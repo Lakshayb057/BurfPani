@@ -80,13 +80,14 @@ export class RoomManager {
       ...partialSettings,
     };
 
-    // Clamp capacity & minPlayers safely (public lifetime guest rooms start with min 2 players)
-    const defaultMin = visibility === 'public' ? 2 : gameConfig.minPlayers;
-    const minBound = visibility === 'public' ? 2 : 2;
-    settings.maxPlayers = Math.min(gameConfig.maxPlayers, Math.max(defaultMin, settings.maxPlayers));
-    settings.minPlayers = Math.min(settings.maxPlayers, Math.max(minBound, settings.minPlayers));
-    if (visibility === 'public' && partialSettings?.minPlayers === undefined) {
-      settings.minPlayers = 2;
+    // Clamp capacity & minPlayers safely: public guest grounds are fixed 5-min, 4-min-players, 16-max-players
+    if (visibility === 'public') {
+      settings.maxPlayers = 16;
+      settings.minPlayers = 4;
+      settings.matchDurationSec = 300;
+    } else {
+      settings.maxPlayers = Math.min(gameConfig.maxPlayers, Math.max(2, settings.maxPlayers));
+      settings.minPlayers = Math.min(settings.maxPlayers, Math.max(2, settings.minPlayers));
     }
 
     const hostPlayer: LobbyPlayer = {
@@ -188,18 +189,6 @@ export class RoomManager {
     room.players.delete(userId);
 
     if (room.players.size === 0) {
-      if (room.visibility === 'public') {
-        const anotherOpenPublicExists = Array.from(this.roomsByCode.values()).some(
-          (r) => r.visibility === 'public' && r.roomCode !== roomCode && r.status !== 'closed',
-        );
-        if (!anotherOpenPublicExists) {
-          // Keep at least one perpetual lifetime public guest room open forever
-          room.status = 'waiting';
-          room.autoStartAt = null;
-          room.hostId = '';
-          return { roomCode, room: this.toRoomInfo(room), closed: true };
-        }
-      }
       room.status = 'closed';
       this.roomsByCode.delete(roomCode);
       return { roomCode, room: null, closed: true };

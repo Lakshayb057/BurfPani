@@ -4,18 +4,15 @@ import {
   MAP_LIST,
   MAPS,
   type MapId,
-  type PublicRoomSummary,
   type RoomVisibility,
 } from '@barf-pani/shared';
 import {
   Copy,
   Check,
   Crown,
-  RefreshCw,
   Users,
   Play,
   Sliders,
-  Sparkles,
   LogOut,
   Clock,
   Shuffle,
@@ -24,129 +21,84 @@ import { ArcadeBackdrop, PageBackHeader } from '../components/ArcadeDecor';
 import { GroundThumbnail, MapSelectionModal } from '../components/MapSelectionModal';
 import { MascotPreview } from '../components/MascotPreview';
 import { useGame } from '../context/GameContext';
-import { apiClient } from '../services/apiClient';
 
 export function PublicMatchmakingScreen() {
-  const { setScreen, findPublicMatch, joinRoom } = useGame();
-  const [rooms, setRooms] = useState<PublicRoomSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const loadRooms = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await apiClient.getPublicRooms();
-      setRooms(res.rooms);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load public rooms');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    void loadRooms();
-  }, []);
+  const { room, user, leaveRoom } = useGame();
+  const connectedPlayers = room?.players ?? [];
+  const minPlayers = room?.settings.minPlayers ?? 4;
+  const maxPlayers = room?.settings.maxPlayers ?? 16;
+  const mapLabel =
+    room && room.settings.mapId !== 'random'
+      ? MAPS[room.settings.mapId]?.name ?? 'Selected Ground'
+      : 'Random Ground';
 
   return (
     <ArcadeBackdrop>
-      <div className="mx-auto max-w-4xl px-4 py-8">
-        <PageBackHeader
-          title="Public Matchmaking"
-          subtitle="Jump into an open arena lobby or auto-match immediately."
-          onBack={() => setScreen('menu')}
-          rightSlot={
-            <div className="flex gap-2">
-              <button
-                onClick={() => void loadRooms()}
-                className="glass-btn flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-white"
-              >
-                <RefreshCw className="h-4 w-4" /> Refresh
-              </button>
-              <button
-                onClick={() => void findPublicMatch().catch(() => {})}
-                className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-500 px-4 py-2 text-xs font-black text-slate-950 shadow-lg shadow-cyan-500/20 hover:brightness-110"
-              >
-                <Sparkles className="h-3.5 w-3.5" /> Auto-Match
-              </button>
-            </div>
-          }
-        />
+      <div className="flex min-h-screen items-center justify-center px-4 py-8">
+        <div className="arcade-card w-full max-w-xl rounded-3xl p-6 text-center sm:p-8">
+          <div className="mb-4 flex justify-center gap-3">
+            <MascotPreview
+              mascot="barf"
+              color={user?.customization.barfColor ?? 'red'}
+              state="chasing"
+              size={84}
+            />
+            <MascotPreview
+              mascot="pani"
+              color={user?.customization.paniColor ?? 'blue'}
+              state="running"
+              size={84}
+              facing="left"
+            />
+          </div>
 
-        {error && (
-          <div className="mb-4 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-300">
-            {error}
-          </div>
-        )}
+          <h2 className="text-2xl font-black text-white">Matching Players...</h2>
+          <p className="mt-1 text-xs font-bold uppercase tracking-wider text-cyan-300">
+            {mapLabel} • 5-Minute Round
+          </p>
 
-        {loading ? (
-          <div className="arcade-card rounded-3xl p-10 text-center text-sm text-slate-200/80">
-            Searching for open rooms...
-          </div>
-        ) : rooms.length === 0 ? (
-          <div className="arcade-card flex flex-col items-center rounded-3xl p-10 text-center">
-            <div className="mb-3 flex gap-2">
-              <MascotPreview mascot="barf" color="red" state="idle" size={76} />
-              <MascotPreview mascot="pani" color="blue" state="idle" size={76} facing="left" />
+          <div className="glass-subcard mt-5 rounded-2xl p-4">
+            <div className="flex items-center justify-between text-xs font-bold text-slate-200">
+              <span>Players Ready in Ground</span>
+              <span className="font-mono text-sm font-black text-cyan-300">
+                {connectedPlayers.length} / {minPlayers} min (max {maxPlayers})
+              </span>
             </div>
-            <p className="text-base font-bold text-white">No open public rooms right now</p>
-            <p className="mt-1 text-xs text-slate-200/80">
-              Start a fresh public room and other players can auto-join!
-            </p>
-            <button
-              onClick={() => void findPublicMatch().catch(() => {})}
-              className="mt-5 rounded-xl bg-gradient-to-r from-cyan-400 to-sky-500 px-6 py-3 text-sm font-black text-slate-950 shadow-lg shadow-cyan-500/20 hover:brightness-110"
-            >
-              Create &amp; Open Public Room
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {rooms.map((r) => (
+
+            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-950/60">
               <div
-                key={r.roomCode}
-                className="arcade-card flex flex-wrap items-center justify-between gap-4 rounded-2xl p-4"
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-24 shrink-0">
-                    {r.mapId !== 'random' ? (
-                      <GroundThumbnail map={MAPS[r.mapId]} />
-                    ) : (
-                      <div className="glass-subcard flex h-16 items-center justify-center rounded-lg text-xs font-bold text-cyan-200">
-                        🎲 Random
-                      </div>
-                    )}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-lg border border-cyan-300/35 bg-cyan-400/20 px-2.5 py-0.5 font-mono text-sm font-black text-cyan-200">
-                        {r.roomCode}
-                      </span>
-                      <span className="font-extrabold text-white">Host: {r.hostUsername}</span>
-                    </div>
-                    <div className="mt-1 text-xs text-slate-200/80">
-                      Ground: {r.mapId === 'random' ? 'Random' : MAPS[r.mapId]?.name} •{' '}
-                      {r.matchDurationSec}s
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-4">
-                  <span className="glass-subcard flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-bold text-white">
-                    <Users className="h-4 w-4 text-cyan-300" />
-                    {r.playerCount} / {r.maxPlayers}
-                  </span>
-                  <button
-                    onClick={() => void joinRoom(r.roomCode).catch(() => {})}
-                    className="rounded-xl bg-cyan-500 px-5 py-2.5 text-xs font-black text-slate-950 hover:bg-cyan-400"
+                className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-300"
+                style={{
+                  width: `${Math.min(100, Math.round((connectedPlayers.length / minPlayers) * 100))}%`,
+                }}
+              />
+            </div>
+
+            {connectedPlayers.length > 0 && (
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {connectedPlayers.map((p) => (
+                  <span
+                    key={p.userId}
+                    className={`rounded-xl px-3 py-1 text-xs font-bold ${
+                      p.userId === user?.id
+                        ? 'border border-cyan-300/60 bg-cyan-400/20 text-cyan-100'
+                        : 'bg-white/10 text-slate-200'
+                    }`}
                   >
-                    Join
-                  </button>
-                </div>
+                    {p.username}
+                  </span>
+                ))}
               </div>
-            ))}
+            )}
           </div>
-        )}
+
+          <button
+            onClick={leaveRoom}
+            className="glass-btn mt-6 inline-flex items-center gap-2 rounded-2xl px-6 py-3 text-sm font-bold text-rose-200 hover:border-rose-400/50 hover:bg-rose-500/20"
+          >
+            <LogOut className="h-4 w-4" /> Cancel Matchmaking
+          </button>
+        </div>
       </div>
     </ArcadeBackdrop>
   );

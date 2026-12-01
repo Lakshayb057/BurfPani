@@ -1,6 +1,7 @@
 import type { Server as SocketIOServer, Socket } from 'socket.io';
 import {
   customizationSchema,
+  matchmakingJoinSchema,
   playerInputSchema,
   roomCreateSchema,
   roomJoinSchema,
@@ -224,11 +225,22 @@ export function registerSocketHandlers(
       }
     });
 
-    socket.on('matchmaking:join', async (ack) => {
+    socket.on('matchmaking:join', async (rawPayloadOrAck, maybeAck) => {
+      const ack = typeof rawPayloadOrAck === 'function' ? rawPayloadOrAck : maybeAck;
+      const rawPayload = typeof rawPayloadOrAck === 'function' ? {} : (rawPayloadOrAck ?? {});
+
       if (!allowControlEvent()) {
         ack?.({ ok: false, error: 'Rate limit exceeded', code: 'RATE_LIMITED' });
         return;
       }
+      const parsed = matchmakingJoinSchema.safeParse(rawPayload);
+      if (!parsed.success) {
+        const msg = parsed.error.issues[0]?.message ?? 'Invalid matchmaking payload';
+        socket.emit('room:error', { code: 'VALIDATION_ERROR', message: msg });
+        ack?.({ ok: false, error: msg, code: 'VALIDATION_ERROR' });
+        return;
+      }
+
       const user = await deps.authService.getCurrentUser(auth);
       if (!user) {
         ack?.({ ok: false, error: 'Invalid session', code: 'UNAUTHORIZED' });
@@ -243,7 +255,10 @@ export function registerSocketHandlers(
       }
       try {
         const prevCode = deps.roomManager.getRoomCodeForUser(auth.sub);
-        const room = deps.matchmakingManager.findOrCreatePublicRoom(user);
+        const room = deps.matchmakingManager.findOrCreatePublicRoom(
+          user,
+          parsed.data.mapId ?? 'random',
+        );
         if (prevCode && prevCode !== room.roomCode) {
           void socket.leave(prevCode);
           const prevUpdated = deps.roomManager.getRoomByCode(prevCode);
@@ -260,8 +275,12 @@ export function registerSocketHandlers(
             : null;
         if (midMatchSnapshot) {
           socket.emit('game:start', midMatchSnapshot);
-        } else {
-          deps.matchManager.syncRoomAutoStart(room.roomCode);
+        } else if (
+          room.status === 'waiting' &&
+          room.players.filter((p) => p.connected).length >= room.settings.minPlayers
+        ) {
+          // BGMI TDM-style: auto-launch immediately once 4+ players are in the ground
+          deps.matchManager.forceStartMatch(room.roomCode);
         }
         const latest = deps.roomManager.getRoomByCode(room.roomCode) ?? room;
         ack?.({ ok: true, room: latest });

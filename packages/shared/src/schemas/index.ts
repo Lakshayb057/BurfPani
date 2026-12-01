@@ -168,6 +168,10 @@ export const roomUpdateSettingsSchema = z.object({
   settings: roomSettingsPartialSchema,
 });
 
+export const matchmakingJoinSchema = z.object({
+  mapId: mapIdOrRandomSchema.optional(),
+});
+
 export const playerInputSchema = z.object({
   seq: z.number().int().nonnegative(),
   dx: z.number().finite().min(-1.5).max(1.5),

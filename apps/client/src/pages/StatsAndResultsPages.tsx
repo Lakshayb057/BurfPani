@@ -8,7 +8,7 @@ import { useGame } from '../context/GameContext';
 import { apiClient } from '../services/apiClient';
 
 export function MatchResultsScreen() {
-  const { results, room, setScreen, leaveRoom } = useGame();
+  const { user, results, room, setScreen, leaveRoom } = useGame();
 
   if (!results) return null;
 
@@ -181,20 +181,31 @@ export function MatchResultsScreen() {
 
         <div className="space-y-3">
           <div className="flex flex-wrap gap-3">
-            {room && (
+            {user?.isGuest ? (
               <button
-                onClick={() => setScreen('lobby')}
+                onClick={leaveRoom}
                 className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-sky-500 px-6 py-3.5 text-sm font-black text-slate-950 shadow-lg shadow-cyan-500/20 hover:brightness-110"
               >
-                <RotateCcw className="h-4 w-4" /> Return to Room Lobby
+                <RotateCcw className="h-4 w-4" /> Play Again (Choose Name &amp; Ground)
               </button>
+            ) : (
+              <>
+                {room && (
+                  <button
+                    onClick={() => setScreen('lobby')}
+                    className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-400 to-sky-500 px-6 py-3.5 text-sm font-black text-slate-950 shadow-lg shadow-cyan-500/20 hover:brightness-110"
+                  >
+                    <RotateCcw className="h-4 w-4" /> Return to Room Lobby
+                  </button>
+                )}
+                <button
+                  onClick={leaveRoom}
+                  className="glass-btn flex items-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-bold text-white"
+                >
+                  <Home className="h-4 w-4" /> Main Menu
+                </button>
+              </>
             )}
-            <button
-              onClick={leaveRoom}
-              className="glass-btn flex items-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-bold text-white"
-            >
-              <Home className="h-4 w-4" /> Main Menu
-            </button>
           </div>
         </div>
       </div>

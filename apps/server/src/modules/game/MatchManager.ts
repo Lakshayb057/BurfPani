@@ -372,7 +372,16 @@ export class MatchManager {
 
     this.activeMatches.delete(roomCode);
 
-    // Reset room back to waiting after short post-match window so players return to lobby
+    const room = this.roomManager.getInternalRoom(roomCode);
+    if (room && room.visibility === 'public') {
+      // Public guest grounds conclude after match end so guests return to /guest to re-queue
+      setTimeout(() => {
+        this.roomManager.forceCloseRoom(roomCode);
+      }, 3000);
+      return;
+    }
+
+    // Reset private room back to waiting after short post-match window so players return to lobby
     // and only the host can restart once everyone is Ready.
     setTimeout(() => {
       const reset = this.roomManager.resetRoomToWaiting(roomCode);

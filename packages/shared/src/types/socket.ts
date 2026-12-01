@@ -29,6 +29,10 @@ export interface RoomUpdateSettingsPayload {
   settings: Partial<RoomSettings>;
 }
 
+export interface MatchmakingJoinPayload {
+  mapId?: MapId | 'random';
+}
+
 export interface ClientToServerEvents {
   'room:create': (
     payload: RoomCreatePayload,
@@ -50,6 +54,7 @@ export interface ClientToServerEvents {
     ack?: (res: { ok: true; room: RoomInfo } | { ok: false; error: string }) => void,
   ) => void;
   'matchmaking:join': (
+    payload: MatchmakingJoinPayload,
     ack?: (res: { ok: true; room: RoomInfo } | { ok: false; error: string; code: string }) => void,
   ) => void;
   'matchmaking:leave': () => void;

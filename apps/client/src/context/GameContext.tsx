@@ -84,14 +84,14 @@ interface GameContextValue {
   clearPendingRoomCode: () => void;
   login: (usernameOrEmail: string, password: string) => Promise<void>;
   register: (username: string, email: string | undefined, password: string) => Promise<void>;
-  enterAsGuest: (username: string) => Promise<void>;
+  enterAsGuest: (username: string, mapId?: MapId | 'random') => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   updateCustomization: (patch: Partial<MascotCustomization>) => Promise<void>;
   refreshProfile: () => Promise<void>;
   createRoom: (visibility: RoomVisibility, settings?: Partial<RoomSettings>) => Promise<void>;
   joinRoom: (code: string) => Promise<void>;
-  findPublicMatch: () => Promise<void>;
+  findPublicMatch: (mapId?: MapId | 'random') => Promise<void>;
   leaveRoom: () => void;
   toggleReady: (ready: boolean) => void;
   updateRoomSettings: (visibility: RoomVisibility | undefined, settings: Partial<RoomSettings>) => Promise<void>;
@@ -140,7 +140,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
       sock.on('room:joined', (r) => {
         setRoom(r);
-        setScreen('lobby');
+        setScreen((prev) =>
+          prev === 'arena' ? prev : r.visibility === 'public' ? 'matchmaking' : 'lobby',
+        );
       });
 
       sock.on('room:update', (r) => {
@@ -246,6 +248,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       nextUser: UserProfile,
       autoJoinPublic = false,
       targetScreen: ScreenId = 'menu',
+      preferredMapId: MapId | 'random' = 'random',
     ) => {
       setStoredToken(token);
       let hydrated = nextUser;
@@ -264,13 +267,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
       if (autoJoinPublic && hydrated.isGuest) {
         await new Promise<void>((resolve) => {
           const triggerJoin = () => {
-            sock.emit('matchmaking:join', (ack) => {
+            sock.emit('matchmaking:join', { mapId: preferredMapId }, (ack) => {
               if (ack.ok) {
                 setRoom(ack.room);
-                setScreen((prev) => (prev === 'arena' ? prev : 'lobby'));
+                setScreen((prev) => (prev === 'arena' ? prev : 'matchmaking'));
               } else {
                 setBannerError(ack.error);
-                setScreen('menu');
+                setScreen('guest');
               }
               resolve();
             });
@@ -280,7 +283,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
           } else {
             sock.once('connect', triggerJoin);
             sock.once('connect_error', () => {
-              setScreen('menu');
+              setScreen('guest');
               resolve();
             });
           }
@@ -445,9 +448,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     await initializeSession(res.token, res.user);
   };
 
-  const enterAsGuest = async (username: string) => {
+  const enterAsGuest = async (username: string, mapId: MapId | 'random' = 'random') => {
     const res = await apiClient.guest(username);
-    await initializeSession(res.token, res.user, true);
+    await initializeSession(res.token, res.user, true, 'matchmaking', mapId);
   };
 
   const changePassword = async (currentPassword: string, newPassword: string) => {
@@ -516,14 +519,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
       });
     });
 
-  const findPublicMatch = () =>
+  const findPublicMatch = (mapId: MapId | 'random' = 'random') =>
     new Promise<void>((resolve, reject) => {
       const sock = getSocket();
       if (!sock) return reject(new Error('Not connected to server'));
-      sock.emit('matchmaking:join', (ack) => {
+      sock.emit('matchmaking:join', { mapId }, (ack) => {
         if (ack.ok) {
           setRoom(ack.room);
-          setScreen((prev) => (prev === 'arena' ? prev : 'lobby'));
+          setScreen((prev) => (prev === 'arena' ? prev : 'matchmaking'));
           resolve();
         } else {
           setBannerError(ack.error);
@@ -534,11 +537,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const leaveRoom = () => {
     audioManager.stopAmbientLoop();
+    const wasPublicGuest = Boolean(user?.isGuest);
     getSocket()?.emit('room:leave', () => {});
     setRoom(null);
     setSnapshot(null);
     setCountdown(null);
-    setScreen('menu');
+    setResults(null);
+    setScreen(wasPublicGuest ? 'guest' : 'menu');
   };
 
   const toggleReady = (ready: boolean) => {

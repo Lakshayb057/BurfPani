@@ -95,7 +95,7 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
 
     const regSock = await connectTestSocket(baseUrl, token);
     const pubQuickFail = await new Promise<{ ok: boolean; code?: string }>((resolve) => {
-      regSock.emit('matchmaking:join', (ack) => resolve(ack));
+      regSock.emit('matchmaking:join', {}, (ack) => resolve(ack));
     });
     expect(pubQuickFail.ok).toBe(false);
     expect(pubQuickFail.code).toBe('FORBIDDEN');
@@ -331,109 +331,80 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     for (const s of sockets) s.disconnect();
   }, 20000);
 
-  it('keeps public guest rooms open with mid-match drop-in and host-only restart after BARF wins', async () => {
-    const g1 = await request(serverApp.app).post('/api/auth/guest').send({ username: 'GuestOne' }).expect(201);
-    const g2 = await request(serverApp.app).post('/api/auth/guest').send({ username: 'GuestTwo' }).expect(201);
-    const g3 = await request(serverApp.app).post('/api/auth/guest').send({ username: 'DropInGuest' }).expect(201);
+  it('auto-launches 5-min public grounds at 4 guests, scales to Ground 2 at 17th guest, and backfills Ground 1 when a slot opens', async () => {
+    const sockets: ClientSock[] = await Promise.all(
+      Array.from({ length: 18 }, async (_, idx) => {
+        const res = await request(serverApp.app)
+          .post('/api/auth/guest')
+          .send({ username: `TDM_${idx + 1}` })
+          .expect(201);
+        return connectTestSocket(baseUrl, res.body.token as string);
+      }),
+    );
 
-    const s1 = await connectTestSocket(baseUrl, g1.body.token);
-    const s2 = await connectTestSocket(baseUrl, g2.body.token);
+    // Guests 1..3 wait in Ground 1 (minPlayers = 4, matchDurationSec = 300)
+    const firstThree = [];
+    for (let i = 0; i < 3; i++) {
+      const res = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
+        sockets[i].emit('matchmaking:join', { mapId: 'city_street' }, (ack) => resolve(ack));
+      });
+      expect(res.ok).toBe(true);
+      firstThree.push(res.room!);
+    }
+    const ground1Code = firstThree[0].roomCode;
+    expect(firstThree[0].settings.minPlayers).toBe(4);
+    expect(firstThree[0].settings.maxPlayers).toBe(16);
+    expect(firstThree[0].settings.matchDurationSec).toBe(300);
+    expect(firstThree[0].settings.mapId).toBe('city_street');
+    expect(firstThree[2].roomCode).toBe(ground1Code);
+    expect(firstThree[2].status).toBe('waiting');
 
-    const pub1 = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
-      s1.emit('matchmaking:join', (ack) => resolve(ack));
-    });
-    expect(pub1.ok).toBe(true);
-    expect(pub1.room?.visibility).toBe('public');
-    const pubRoomCode = pub1.room!.roomCode;
-
-    // 2nd guest joins -> no auto-start countdown
-    const joined2 = new Promise<RoomInfo>((resolve) => {
-      const onUpd = (r: RoomInfo) => {
-        if (r.roomCode === pubRoomCode && r.players.length === 2) {
-          s1.off('room:update', onUpd);
-          resolve(r);
-        }
-      };
-      s1.on('room:update', onUpd);
-    });
-    const pub2 = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
-      s2.emit('matchmaking:join', (ack) => resolve(ack));
-    });
-    expect(pub2.ok).toBe(true);
-    expect(pub2.room?.roomCode).toBe(pubRoomCode);
-
-    const joinedRoom = await joined2;
-    expect(joinedRoom.autoStartAt).toBeNull();
-
-    // Start the public match now
+    // 4th guest triggers automatic 5-min match launch
     const startSnapPromise = new Promise<GameStateSnapshot>((resolve) => {
-      s1.once('game:start', (snap) => resolve(snap));
+      sockets[0].once('game:start', (snap) => resolve(snap));
     });
-    await new Promise<{ ok: boolean }>((resolve) => {
-      s1.emit('room:start', (ack) => resolve(ack));
+    const fourth = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
+      sockets[3].emit('matchmaking:join', { mapId: 'city_street' }, (ack) => resolve(ack));
     });
+    expect(fourth.ok).toBe(true);
+    expect(fourth.room?.roomCode).toBe(ground1Code);
     const startSnap = await startSnapPromise;
-    expect(startSnap.players).toHaveLength(2);
+    expect(startSnap.players).toHaveLength(4);
+    expect(startSnap.remainingSec).toBeGreaterThan(290);
 
-    // 3rd guest drops in WHILE the match is live -> receives game:start directly
-    const s3 = await connectTestSocket(baseUrl, g3.body.token);
-    const dropInSnapPromise = new Promise<GameStateSnapshot>((resolve) => {
-      s3.once('game:start', (snap) => resolve(snap));
-    });
-    const pub3 = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
-      s3.emit('matchmaking:join', (ack) => resolve(ack));
-    });
-    expect(pub3.ok).toBe(true);
-    expect(pub3.room?.roomCode).toBe(pubRoomCode);
-    const dropInSnap = await dropInSnapPromise;
-    expect(dropInSnap.players).toHaveLength(3);
-
-    // Trigger BARF chasers win by moving chasers onto all active runners in live simulation
-    const activeMatch = serverApp.matchManager.getActiveMatch(pubRoomCode)!;
-    const chaser = Array.from(activeMatch.players.values()).find((p) => p.team === 'barf')!;
-    const runners = Array.from(activeMatch.players.values()).filter((p) => p.team === 'pani');
-    const gameEndPromise = new Promise<{ winningTeam: string; reason: string }>((resolve) => {
-      s1.once('game:end', (res) => resolve(res));
-    });
-    const resetLobbyPromise = new Promise<RoomInfo>((resolve) => {
-      const onUpd = (r: RoomInfo) => {
-        if (r.roomCode === pubRoomCode && r.status === 'waiting') {
-          s1.off('room:update', onUpd);
-          resolve(r);
-        }
-      };
-      s1.on('room:update', onUpd);
-    });
-    for (const r of runners) {
-      r.rescueImmunityUntil = 0;
-      r.x = chaser.x;
-      r.y = chaser.y;
+    // Guests 5..16 drop into Ground 1 mid-match
+    for (let i = 4; i < 16; i++) {
+      const dropInPromise = new Promise<GameStateSnapshot>((resolve) => {
+        sockets[i].once('game:start', (snap) => resolve(snap));
+      });
+      const res = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
+        sockets[i].emit('matchmaking:join', { mapId: 'city_street' }, (ack) => resolve(ack));
+      });
+      expect(res.ok).toBe(true);
+      expect(res.room?.roomCode).toBe(ground1Code);
+      await dropInPromise;
     }
 
-    const ended = await gameEndPromise;
-    expect(ended.winningTeam).toBe('barf');
-    expect(ended.reason).toBe('all_runners_frozen');
+    // 17th guest overflows Ground 1 (16/16) -> server creates Ground 2
+    const seventeenth = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
+      sockets[16].emit('matchmaking:join', { mapId: 'city_street' }, (ack) => resolve(ack));
+    });
+    expect(seventeenth.ok).toBe(true);
+    const ground2Code = seventeenth.room!.roomCode;
+    expect(ground2Code).not.toBe(ground1Code);
 
-    const postMatchRoom = await resetLobbyPromise;
-    expect(postMatchRoom.autoStartAt).toBeNull();
-    expect(postMatchRoom.status).toBe('waiting');
-    // Non-host players reset to Waiting until they click Ready; only host can restart
-    expect(postMatchRoom.players.filter((p) => !p.isHost).every((p) => !p.isReady)).toBe(true);
+    // Guest 16 leaves Ground 1 (dropping it to 15/16) -> 18th guest backfills Ground 1
+    await new Promise<void>((resolve) => {
+      sockets[15].emit('room:leave', () => resolve());
+    });
+    const eighteenth = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
+      sockets[17].emit('matchmaking:join', { mapId: 'city_street' }, (ack) => resolve(ack));
+    });
+    expect(eighteenth.ok).toBe(true);
+    expect(eighteenth.room?.roomCode).toBe(ground1Code);
 
-    // Emptying the public room keeps it alive forever as an open public lobby
-    await new Promise<void>((resolve) => s1.emit('room:leave', () => resolve()));
-    await new Promise<void>((resolve) => s2.emit('room:leave', () => resolve()));
-    await new Promise<void>((resolve) => s3.emit('room:leave', () => resolve()));
-
-    const publicRoomsRes = await request(serverApp.app)
-      .get('/api/rooms')
-      .set('Authorization', `Bearer ${g1.body.token}`)
-      .expect(200);
-    expect(publicRoomsRes.body.rooms.some((r: { roomCode: string }) => r.roomCode === pubRoomCode)).toBe(true);
-
-    serverApp.matchManager.cleanupMatch(pubRoomCode);
-    s1.disconnect();
-    s2.disconnect();
-    s3.disconnect();
-  }, 15000);
+    serverApp.matchManager.cleanupMatch(ground1Code);
+    serverApp.matchManager.cleanupMatch(ground2Code);
+    for (const s of sockets) s.disconnect();
+  }, 20000);
 });
