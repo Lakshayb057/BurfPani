@@ -80,9 +80,9 @@ export class RoomManager {
       ...partialSettings,
     };
 
-    // Clamp capacity & minPlayers safely: public guest grounds are fixed 5-min, 3-min-players, 8-max-players
+    // Clamp capacity & minPlayers safely: public guest grounds are fixed 5-min, 3-min-players, 12-max-players
     if (visibility === 'public') {
-      settings.maxPlayers = 8;
+      settings.maxPlayers = 12;
       settings.minPlayers = 3;
       settings.matchDurationSec = 300;
     } else {

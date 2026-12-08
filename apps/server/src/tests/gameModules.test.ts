@@ -71,22 +71,22 @@ function makeNoopCallbacks(): GameEngineCallbacks {
 }
 
 describe('RoomManager & MatchmakingManager', () => {
-  it('enforces 8-player capacity, rejects mid-match joins, and migrates host', () => {
+  it('enforces 12-player capacity, rejects mid-match joins, and migrates host', () => {
     const rm = new RoomManager();
     const host = makeUser('u1', 'HostUser');
     const room = rm.createRoom(host, 'private');
     expect(room.roomCode).toMatch(/^[A-Z0-9]{6}$/);
 
-    for (let i = 2; i <= 8; i++) {
+    for (let i = 2; i <= 12; i++) {
       rm.joinRoom(room.roomCode, makeUser(`u${i}`));
     }
-    expect(() => rm.joinRoom(room.roomCode, makeUser('u9'))).toThrowError(/maximum capacity/);
+    expect(() => rm.joinRoom(room.roomCode, makeUser('u13'))).toThrowError(/maximum capacity/);
 
     const leaveRes = rm.leaveRoom('u1');
     expect(leaveRes?.room?.hostId).toBe('u2');
 
     rm.setRoomStatus(room.roomCode, 'playing');
-    expect(() => rm.joinRoom(room.roomCode, makeUser('u10'))).toThrowError(/already in progress/);
+    expect(() => rm.joinRoom(room.roomCode, makeUser('u14'))).toThrowError(/already in progress/);
   });
 
   it('auto-matches players into open public rooms', () => {

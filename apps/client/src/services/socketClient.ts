@@ -13,10 +13,10 @@ export function connectSocket(token: string): TypedGameSocket {
 
   activeSocket = io({
     auth: { token },
-    transports: ['websocket', 'polling'],
+    transports: ['polling', 'websocket'],
     reconnection: true,
     reconnectionAttempts: 10,
-    reconnectionDelay: 800,
+    reconnectionDelay: 1000,
   });
 
   return activeSocket;

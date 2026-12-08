@@ -63,7 +63,25 @@ export class MongoStorage implements IStorageRepository {
   constructor(private readonly mongoUri: string) {}
 
   async init(): Promise<void> {
-    await mongoose.connect(this.mongoUri, { serverSelectionTimeoutMS: 10000 });
+    if (mongoose.connection.listenerCount('error') === 0) {
+      mongoose.connection.on('error', (err) => {
+        console.warn('[MongoDB] Connection error (auto-recovering):', err.message);
+      });
+      mongoose.connection.on('disconnected', () => {
+        console.warn('[MongoDB] Connection lost; driver will reconnect automatically.');
+      });
+      mongoose.connection.on('reconnected', () => {
+        console.log('[MongoDB] Connection restored.');
+      });
+    }
+    await mongoose.connect(this.mongoUri, {
+      serverSelectionTimeoutMS: 10000,
+      maxIdleTimeMS: 45000,
+      socketTimeoutMS: 45000,
+      heartbeatFrequencyMS: 10000,
+      retryWrites: true,
+      retryReads: true,
+    });
     // Seed static arena map metadata if missing
     for (const map of MAP_LIST) {
       await MapModel.updateOne(

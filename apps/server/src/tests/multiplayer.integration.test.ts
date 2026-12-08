@@ -116,9 +116,9 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
       .expect(200);
     expect(custom.body.user.customization).toEqual({ barfColor: 'purple', paniColor: 'cyan' });
 
-    // Maps endpoint returns 5 ground themes
+    // Maps endpoint returns 8 standalone 3D ground themes
     const mapsRes = await request(serverApp.app).get('/api/maps').expect(200);
-    expect(mapsRes.body.maps).toHaveLength(5);
+    expect(mapsRes.body.maps).toHaveLength(8);
   });
 
   it('rejects unauthenticated socket connections and enforces room security (SRS 16.6)', async () => {
@@ -251,9 +251,9 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     for (const s of sockets) s.disconnect();
   }, 15000);
 
-  it('supports an 8-player match (2 chasers / 6 runners), rejects 9th player, and syncs live game state', async () => {
+  it('supports a 12-player match (4 chasers / 8 runners), rejects 13th player, and syncs live game state', async () => {
     const sockets: ClientSock[] = await Promise.all(
-      Array.from({ length: 8 }, async (_, idx) => {
+      Array.from({ length: 12 }, async (_, idx) => {
         const res = await request(serverApp.app)
           .post('/api/auth/guest')
           .send({ username: `P_${idx + 1}` })
@@ -273,26 +273,26 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     expect(createRes.ok).toBe(true);
     const roomCode = createRes.room!.roomCode;
 
-    // Players 2..8 join
-    for (let i = 1; i < 8; i++) {
+    // Players 2..12 join
+    for (let i = 1; i < 12; i++) {
       const joinRes = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
         sockets[i].emit('room:join', { roomCode }, (ack) => resolve(ack));
       });
       expect(joinRes.ok).toBe(true);
     }
 
-    // 9th player rejected
-    const g9 = await request(serverApp.app).post('/api/auth/guest').send({ username: 'P_9' }).expect(201);
-    const s9 = await connectTestSocket(baseUrl, g9.body.token);
-    const reject9 = await new Promise<{ ok: boolean; code?: string }>((resolve) => {
-      s9.emit('room:join', { roomCode }, (ack) => resolve(ack));
+    // 13th player rejected
+    const g13 = await request(serverApp.app).post('/api/auth/guest').send({ username: 'P_13' }).expect(201);
+    const s13 = await connectTestSocket(baseUrl, g13.body.token);
+    const reject13 = await new Promise<{ ok: boolean; code?: string }>((resolve) => {
+      s13.emit('room:join', { roomCode }, (ack) => resolve(ack));
     });
-    expect(reject9.ok).toBe(false);
-    expect(reject9.code).toBe('ROOM_FULL');
-    s9.disconnect();
+    expect(reject13.ok).toBe(false);
+    expect(reject13.code).toBe('ROOM_FULL');
+    s13.disconnect();
 
-    // Start 8-player match after all non-host players mark Ready
-    const ready8 = new Promise<RoomInfo>((resolve) => {
+    // Start 12-player match after all non-host players mark Ready
+    const ready12 = new Promise<RoomInfo>((resolve) => {
       const onUpd = (r: RoomInfo) => {
         if (r.players.every((p) => p.isHost || p.isReady)) {
           sockets[0].off('room:update', onUpd);
@@ -301,10 +301,10 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
       };
       sockets[0].on('room:update', onUpd);
     });
-    for (let i = 1; i < 8; i++) {
+    for (let i = 1; i < 12; i++) {
       sockets[i].emit('room:ready', { isReady: true });
     }
-    await ready8;
+    await ready12;
 
     const startSnapPromise = new Promise<GameStateSnapshot>((resolve) => {
       sockets[0].once('game:start', (snap) => resolve(snap));
@@ -315,9 +315,9 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     expect(startRes.ok).toBe(true);
 
     const startSnap = await startSnapPromise;
-    expect(startSnap.players).toHaveLength(8);
-    expect(startSnap.counts.barfActive).toBe(2); // 2 chasers
-    expect(startSnap.counts.paniActive).toBe(6); // 6 runners
+    expect(startSnap.players).toHaveLength(12);
+    expect(startSnap.counts.barfActive).toBe(4); // 4 chasers
+    expect(startSnap.counts.paniActive).toBe(8); // 8 runners
 
     // Send movement input and verify server simulation updates position without crashing
     sockets[0].emit('player:input', { seq: 1, dx: 1, dy: 0, dtMs: 33, clientTime: Date.now() });
@@ -331,9 +331,9 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     for (const s of sockets) s.disconnect();
   }, 20000);
 
-  it('auto-launches 5-min public grounds at 3 guests, scales to Ground 2 at 9th guest, and backfills Ground 1 when a slot opens', async () => {
+  it('auto-launches 5-min public grounds at 3 guests, scales to Ground 2 at 13th guest, and backfills Ground 1 when a slot opens', async () => {
     const sockets: ClientSock[] = await Promise.all(
-      Array.from({ length: 10 }, async (_, idx) => {
+      Array.from({ length: 14 }, async (_, idx) => {
         const res = await request(serverApp.app)
           .post('/api/auth/guest')
           .send({ username: `TDM_${idx + 1}` })
@@ -342,7 +342,7 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
       }),
     );
 
-    // Guests 1..2 wait in Ground 1 (minPlayers = 3, maxPlayers = 8, matchDurationSec = 300)
+    // Guests 1..2 wait in Ground 1 (minPlayers = 3, maxPlayers = 12, matchDurationSec = 300)
     const firstTwo = [];
     for (let i = 0; i < 2; i++) {
       const res = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
@@ -353,7 +353,7 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     }
     const ground1Code = firstTwo[0].roomCode;
     expect(firstTwo[0].settings.minPlayers).toBe(3);
-    expect(firstTwo[0].settings.maxPlayers).toBe(8);
+    expect(firstTwo[0].settings.maxPlayers).toBe(12);
     expect(firstTwo[0].settings.matchDurationSec).toBe(300);
     expect(firstTwo[0].settings.mapId).toBe('city_street');
     expect(firstTwo[1].roomCode).toBe(ground1Code);
@@ -372,8 +372,8 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     expect(startSnap.players).toHaveLength(3);
     expect(startSnap.remainingSec).toBeGreaterThan(290);
 
-    // Guests 4..8 drop into Ground 1 mid-match
-    for (let i = 3; i < 8; i++) {
+    // Guests 4..12 drop into Ground 1 mid-match
+    for (let i = 3; i < 12; i++) {
       const dropInPromise = new Promise<GameStateSnapshot>((resolve) => {
         sockets[i].once('game:start', (snap) => resolve(snap));
       });
@@ -385,23 +385,23 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
       await dropInPromise;
     }
 
-    // 9th guest overflows Ground 1 (8/8) -> server creates Ground 2
-    const ninth = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
-      sockets[8].emit('matchmaking:join', { mapId: 'city_street' }, (ack) => resolve(ack));
+    // 13th guest overflows Ground 1 (12/12) -> server creates Ground 2
+    const thirteenth = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
+      sockets[12].emit('matchmaking:join', { mapId: 'city_street' }, (ack) => resolve(ack));
     });
-    expect(ninth.ok).toBe(true);
-    const ground2Code = ninth.room!.roomCode;
+    expect(thirteenth.ok).toBe(true);
+    const ground2Code = thirteenth.room!.roomCode;
     expect(ground2Code).not.toBe(ground1Code);
 
-    // Guest 8 leaves Ground 1 (dropping it to 7/8) -> 10th guest backfills Ground 1
+    // Guest 12 leaves Ground 1 (dropping it to 11/12) -> 14th guest backfills Ground 1
     await new Promise<void>((resolve) => {
-      sockets[7].emit('room:leave', () => resolve());
+      sockets[11].emit('room:leave', () => resolve());
     });
-    const tenth = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
-      sockets[9].emit('matchmaking:join', { mapId: 'city_street' }, (ack) => resolve(ack));
+    const fourteenth = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
+      sockets[13].emit('matchmaking:join', { mapId: 'city_street' }, (ack) => resolve(ack));
     });
-    expect(tenth.ok).toBe(true);
-    expect(tenth.room?.roomCode).toBe(ground1Code);
+    expect(fourteenth.ok).toBe(true);
+    expect(fourteenth.room?.roomCode).toBe(ground1Code);
 
     serverApp.matchManager.cleanupMatch(ground1Code);
     serverApp.matchManager.cleanupMatch(ground2Code);

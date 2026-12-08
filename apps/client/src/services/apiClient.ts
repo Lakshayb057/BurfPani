@@ -63,10 +63,34 @@ function readCsrfCookie(): string | null {
   return null;
 }
 
+async function fetchWithStartupRetry(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  retries = 2,
+): Promise<Response> {
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(input, init);
+      if (res.status >= 500 && attempt < retries) {
+        await new Promise((r) => setTimeout(r, 700));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 700));
+        continue;
+      }
+      throw err;
+    }
+  }
+  return fetch(input, init);
+}
+
 async function ensureCsrfToken(): Promise<string | null> {
   const existing = readCsrfCookie();
   if (existing) return existing;
-  const res = await fetch('/api/auth/csrf', { credentials: 'include' });
+  const res = await fetchWithStartupRetry('/api/auth/csrf', { credentials: 'include' });
   if (!res.ok) return null;
   const data = (await res.json().catch(() => ({}))) as { csrfToken?: string };
   return data.csrfToken ?? readCsrfCookie();
@@ -79,7 +103,7 @@ async function tryRefreshSession(): Promise<AuthResponse | null> {
       const csrf = await ensureCsrfToken();
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (csrf) headers['X-CSRF-Token'] = csrf;
-      const res = await fetch('/api/auth/refresh', {
+      const res = await fetchWithStartupRetry('/api/auth/refresh', {
         method: 'POST',
         credentials: 'include',
         headers,
@@ -180,6 +204,23 @@ export const apiClient = {
 
   refreshSession(): Promise<AuthResponse | null> {
     return tryRefreshSession();
+  },
+
+  async restoreSession(): Promise<AuthResponse | null> {
+    try {
+      const res = await fetchWithStartupRetry('/api/auth/session', {
+        credentials: 'include',
+      });
+      if (!res.ok) return null;
+      const data = (await res.json().catch(() => ({}))) as { hasSession?: boolean };
+      if (!data.hasSession) {
+        setStoredToken(null);
+        return null;
+      }
+      return tryRefreshSession();
+    } catch {
+      return null;
+    }
   },
 
   forgotPassword(usernameOrEmail: string): Promise<{ ok: boolean; message: string }> {

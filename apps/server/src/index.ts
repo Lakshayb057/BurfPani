@@ -48,6 +48,12 @@ async function bootstrap() {
 
   process.on('SIGINT', () => void shutdown());
   process.on('SIGTERM', () => void shutdown());
+  process.on('uncaughtException', (err) => {
+    console.error('[Server] Uncaught exception (kept alive):', err.message);
+  });
+  process.on('unhandledRejection', (reason) => {
+    console.error('[Server] Unhandled rejection:', reason);
+  });
 }
 
 void bootstrap();

@@ -11,7 +11,7 @@ import {
 } from '../index.js';
 
 describe('Team Allocation (SRS 3.3 & AC-06)', () => {
-  it('computes expected chaser/runner counts for 3..8 players', () => {
+  it('computes expected chaser/runner counts for 3..12 players', () => {
     const expected: Array<[number, number]> = [
       [3, 1],
       [4, 1],
@@ -19,18 +19,22 @@ describe('Team Allocation (SRS 3.3 & AC-06)', () => {
       [6, 2],
       [7, 2],
       [8, 2],
+      [9, 3],
+      [10, 3],
+      [11, 3],
+      [12, 4],
     ];
     for (const [total, chasers] of expected) {
       expect(calculateChaserCount(total, 0.3)).toBe(chasers);
     }
   });
 
-  it('assigns exactly 2 chasers and 6 runners in an 8-player match', () => {
-    const ids = Array.from({ length: 8 }, (_, i) => `p${i + 1}`);
+  it('assigns exactly 4 chasers and 8 runners in a 12-player match', () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `p${i + 1}`);
     const result = allocateTeams(ids, 0.3);
-    expect(result.chaserIds).toHaveLength(2);
-    expect(result.runnerIds).toHaveLength(6);
-    expect(result.assignments.size).toBe(8);
+    expect(result.chaserIds).toHaveLength(4);
+    expect(result.runnerIds).toHaveLength(8);
+    expect(result.assignments.size).toBe(12);
   });
 });
 
@@ -81,8 +85,8 @@ describe('Movement & Collision Physics (SRS 7.3)', () => {
 });
 
 describe('Arena Maps Integrity (SRS 6.1 - 6.3)', () => {
-  it('provides all 5 static maps with valid non-overlapping spawns for 16 players', () => {
-    expect(MAP_LIST).toHaveLength(5);
+  it('provides all 8 standalone 3D arenas with valid non-overlapping spawns', () => {
+    expect(MAP_LIST).toHaveLength(8);
     for (const map of MAP_LIST) {
       expect(map.chaserSpawns.length).toBeGreaterThanOrEqual(5);
       expect(map.runnerSpawns.length).toBeGreaterThanOrEqual(11);

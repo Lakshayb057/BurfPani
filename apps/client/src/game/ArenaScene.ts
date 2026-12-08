@@ -624,55 +624,81 @@ export class ArenaScene extends Phaser.Scene {
         break;
       }
       case 'dirt_path': {
-        g.fillStyle(0xb45309, 0.65);
+        g.fillStyle(0x78350f, 0.35);
+        g.fillRoundedRect(r.x - 4, r.y - 4, r.width + 8, r.height + 8, 30);
+        g.fillStyle(0xb45309, 0.72);
         g.fillRoundedRect(r.x, r.y, r.width, r.height, 28);
-        g.fillStyle(0xd97706, 0.45);
-        g.fillRoundedRect(r.x + 14, r.y + 14, r.width - 28, r.height - 28, 20);
+        g.fillStyle(0xd97706, 0.55);
+        g.fillRoundedRect(r.x + 12, r.y + 10, r.width - 24, r.height - 24, 20);
         break;
       }
       case 'river': {
-        g.fillStyle(0x0284c7, 0.9);
+        // Recessed 3D riverbank
+        g.fillStyle(0x3f6212, 0.85);
+        g.fillRect(r.x - 6, r.y, r.width + 12, r.height);
+        g.fillStyle(0x0369a1, 0.95);
         g.fillRect(r.x, r.y, r.width, r.height);
+        g.fillStyle(0x0284c7, 0.85);
+        g.fillRect(r.x + 10, r.y, r.width - 20, r.height);
         g.fillStyle(0x38bdf8, 0.55);
-        g.fillRect(r.x + 18, r.y, r.width - 36, r.height);
-        g.lineStyle(3, 0xe0f2fe, 0.5);
-        for (let y = r.y + 30; y < r.y + r.height; y += 90) {
-          g.lineBetween(r.x + 26, y, r.x + r.width - 26, y + 18);
+        g.fillRect(r.x + 24, r.y, r.width - 48, r.height);
+        g.lineStyle(3, 0xe0f2fe, 0.55);
+        for (let y = r.y + 26; y < r.y + r.height; y += 78) {
+          g.lineBetween(r.x + 24, y, r.x + r.width - 24, y + 16);
         }
         break;
       }
       case 'bridge': {
-        g.fillStyle(0x78350f, 1);
+        // 3D cast shadow onto water
+        g.fillStyle(0x020617, 0.35);
+        g.fillRoundedRect(r.x + 6, r.y + 12, r.width, r.height, 8);
+        // Extruded wooden bridge deck
+        g.fillStyle(0x451a03, 1);
+        g.fillRoundedRect(r.x, r.y + 6, r.width, r.height, 8);
+        g.fillStyle(0x92400e, 1);
         g.fillRoundedRect(r.x, r.y, r.width, r.height, 8);
-        g.lineStyle(3, 0x451a03, 1);
-        for (let y = r.y + 16; y < r.y + r.height - 8; y += 22) {
+        g.lineStyle(3, 0x78350f, 1);
+        for (let y = r.y + 14; y < r.y + r.height - 8; y += 20) {
           g.lineBetween(r.x + 6, y, r.x + r.width - 6, y);
         }
-        g.fillStyle(0x92400e, 1);
-        g.fillRect(r.x, r.y, r.width, 10);
-        g.fillRect(r.x, r.y + r.height - 10, r.width, 10);
+        // 3D top & bottom guardrails
+        g.fillStyle(0xb45309, 1);
+        g.fillRoundedRect(r.x, r.y - 2, r.width, 12, 4);
+        g.fillRoundedRect(r.x, r.y + r.height - 10, r.width, 12, 4);
         break;
       }
       case 'cobble': {
-        g.fillStyle(0xd6d3d1, 0.78);
+        g.fillStyle(0x78716c, 0.45);
+        g.fillRoundedRect(r.x + 4, r.y + 6, r.width, r.height, 24);
+        g.fillStyle(0xd6d3d1, 0.85);
         g.fillRoundedRect(r.x, r.y, r.width, r.height, 24);
-        g.lineStyle(2, 0xa8a29e, 0.55);
-        g.strokeRoundedRect(r.x, r.y, r.width, r.height, 24);
+        g.lineStyle(3, 0xf5f5f4, 0.65);
+        g.strokeRoundedRect(r.x + 2, r.y + 2, r.width - 4, r.height - 4, 22);
         break;
       }
       case 'plaza': {
-        g.fillStyle(0xfef3c7, 0.9);
+        // 3D raised terrace bevel
+        g.fillStyle(0xb45309, 0.45);
+        g.fillRoundedRect(r.x + 6, r.y + 8, r.width, r.height, 44);
+        g.fillStyle(0xfef3c7, 0.94);
         g.fillRoundedRect(r.x, r.y, r.width, r.height, 44);
-        g.lineStyle(6, 0xf59e0b, 0.65);
+        g.lineStyle(6, 0xf59e0b, 0.75);
         g.strokeRoundedRect(r.x + 10, r.y + 10, r.width - 20, r.height - 20, 38);
+        g.lineStyle(2, 0xffffff, 0.6);
+        g.strokeRoundedRect(r.x + 4, r.y + 4, r.width - 8, r.height - 8, 42);
         break;
       }
       case 'ice_sheet': {
-        g.fillStyle(0xbae6fd, 0.85);
+        // 3D glossy glacier slab
+        g.fillStyle(0x0284c7, 0.3);
+        g.fillRoundedRect(r.x + 5, r.y + 7, r.width, r.height, 48);
+        g.fillStyle(0xbae6fd, 0.88);
         g.fillRoundedRect(r.x, r.y, r.width, r.height, 48);
-        g.lineStyle(3, 0xf0f9ff, 0.9);
+        g.fillStyle(0xe0f2fe, 0.45);
+        g.fillRoundedRect(r.x + 24, r.y + 20, r.width * 0.65, r.height * 0.45, 36);
+        g.lineStyle(3, 0xf0f9ff, 0.95);
         g.strokeRoundedRect(r.x, r.y, r.width, r.height, 48);
-        g.lineStyle(2, 0xe0f2fe, 0.7);
+        g.lineStyle(3, 0xffffff, 0.65);
         g.lineBetween(r.x + 90, r.y + 120, r.x + 260, r.y + 240);
         g.lineBetween(r.x + 540, r.y + 420, r.x + 710, r.y + 580);
         break;
@@ -685,9 +711,9 @@ export class ArenaScene extends Phaser.Scene {
     obs: MapObstacle,
     groundStyle: MapDefinition['groundStyle'],
   ): void {
-    // Drop shadow
-    g.fillStyle(0x0f172a, 0.24);
-    g.fillRoundedRect(obs.x + 6, obs.y + 8, obs.width, obs.height, 12);
+    // Grounded 3D cast shadow
+    g.fillStyle(0x020617, 0.28);
+    g.fillRoundedRect(obs.x + 8, obs.y + 12, obs.width, obs.height, 14);
 
     switch (obs.kind) {
       case 'city_block': {
@@ -716,168 +742,249 @@ export class ArenaScene extends Phaser.Scene {
           g.fillRoundedRect(obs.x + obs.width - 6, obs.y + 14, 10, 28, 3);
           g.fillRoundedRect(obs.x + obs.width - 6, obs.y + obs.height - 42, 10, 28, 3);
         }
-        // Car chassis & roof windshield
+        // 3D lower chassis extrusion + upper body + windshield gloss
+        g.fillStyle(0x0f172a, 0.65);
+        g.fillRoundedRect(obs.x, obs.y + 5, obs.width, obs.height, 14);
         g.fillStyle(bodyColor, 1);
-        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height, 14);
-        g.fillStyle(0x0f172a, 0.75);
-        g.fillRoundedRect(obs.x + 14, obs.y + 12, obs.width - 28, obs.height - 24, 8);
-        g.fillStyle(bodyColor, 0.9);
-        g.fillRoundedRect(obs.x + 24, obs.y + 16, obs.width - 48, obs.height - 32, 6);
-        g.lineStyle(2, 0xf8fafc, 0.45);
-        g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height, 14);
+        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height - 4, 14);
+        g.fillStyle(0x0f172a, 0.8);
+        g.fillRoundedRect(obs.x + 14, obs.y + 10, obs.width - 28, obs.height - 26, 8);
+        g.fillStyle(bodyColor, 0.95);
+        g.fillRoundedRect(obs.x + 24, obs.y + 14, obs.width - 48, obs.height - 34, 6);
+        g.fillStyle(0xffffff, 0.28);
+        g.fillRoundedRect(obs.x + 28, obs.y + 16, (obs.width - 56) * 0.7, 6, 3);
+        g.lineStyle(2, 0xf8fafc, 0.5);
+        g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height - 4, 14);
         break;
       }
       case 'bus_stop': {
-        g.fillStyle(0x1d4ed8, 1);
-        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height, 10);
+        g.fillStyle(0x1e3a8a, 1);
+        g.fillRoundedRect(obs.x, obs.y + 6, obs.width, obs.height, 10);
+        g.fillStyle(0x2563eb, 1);
+        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height - 4, 10);
         g.fillStyle(0x93c5fd, 0.85);
-        g.fillRoundedRect(obs.x + 8, obs.y + 8, obs.width - 16, obs.height - 24, 6);
+        g.fillRoundedRect(obs.x + 8, obs.y + 6, obs.width - 16, obs.height - 26, 6);
         g.lineStyle(3, 0xeff6ff, 0.9);
-        g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height, 10);
+        g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height - 4, 10);
         break;
       }
       case 'stall': {
+        g.fillStyle(0xb45309, 1);
+        g.fillRoundedRect(obs.x, obs.y + 6, obs.width, obs.height, 10);
         g.fillStyle(0xfef3c7, 1);
-        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height, 10);
-        // Striped carnival/street awning
+        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height - 4, 10);
         const stripeW = obs.width / 4;
         for (let i = 0; i < 4; i++) {
           g.fillStyle(i % 2 === 0 ? 0xe11d48 : 0xf8fafc, 1);
           g.fillRect(obs.x + i * stripeW, obs.y, stripeW, 24);
         }
         g.lineStyle(2, 0x78350f, 1);
-        g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height, 10);
+        g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height - 4, 10);
         break;
       }
       case 'lamp': {
         const lx = obs.x + obs.width / 2;
         const ly = obs.y + obs.height / 2;
-        g.fillStyle(0xfef08a, 0.3);
-        g.fillCircle(lx, ly, obs.width * 1.1);
-        g.fillStyle(0x334155, 1);
-        g.fillCircle(lx, ly, obs.width * 0.42);
+        g.fillStyle(0xfef08a, 0.34);
+        g.fillCircle(lx, ly, obs.width * 1.15);
+        g.fillStyle(0x1e293b, 1);
+        g.fillCircle(lx, ly + 4, obs.width * 0.42);
+        g.fillStyle(0x475569, 1);
+        g.fillCircle(lx, ly, obs.width * 0.38);
         g.fillStyle(0xfde047, 1);
-        g.fillCircle(lx, ly, obs.width * 0.25);
+        g.fillCircle(lx, ly - 2, obs.width * 0.25);
         break;
       }
       case 'temple': {
+        // 3D 3-tier stepped pyramid with sunlit top-left bevels & golden shrine
+        g.fillStyle(0x44403c, 1);
+        g.fillRoundedRect(obs.x, obs.y + 8, obs.width, obs.height, 8);
         g.fillStyle(0x78716c, 1);
-        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height, 8);
+        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height - 4, 8);
+        g.fillStyle(0x57534e, 1);
+        g.fillRoundedRect(obs.x + 16, obs.y + 20, obs.width - 32, obs.height - 32, 6);
         g.fillStyle(0xa8a29e, 1);
-        g.fillRoundedRect(obs.x + 18, obs.y + 18, obs.width - 36, obs.height - 36, 6);
+        g.fillRoundedRect(obs.x + 16, obs.y + 14, obs.width - 32, obs.height - 34, 6);
         g.fillStyle(0xd6d3d1, 1);
-        g.fillRoundedRect(obs.x + 38, obs.y + 34, obs.width - 76, obs.height - 68, 4);
+        g.fillRoundedRect(obs.x + 36, obs.y + 30, obs.width - 72, obs.height - 64, 4);
+        g.fillStyle(0xfbbf24, 0.95);
+        g.fillCircle(obs.x + obs.width / 2, obs.y + obs.height / 2 - 2, 12);
         g.lineStyle(3, 0x44403c, 1);
-        g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height, 8);
+        g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height - 4, 8);
         break;
       }
       case 'boulder': {
+        // 3D faceted rock mass
+        g.fillStyle(0x334155, 1);
+        g.fillRoundedRect(obs.x, obs.y + 6, obs.width, obs.height, 28);
         g.fillStyle(0x64748b, 1);
-        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height, 28);
-        g.fillStyle(0x94a3b8, 0.85);
-        g.fillRoundedRect(obs.x + 12, obs.y + 10, obs.width * 0.55, obs.height * 0.5, 18);
-        g.lineStyle(3, 0x334155, 1);
-        g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height, 28);
+        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height - 4, 28);
+        g.fillStyle(0x94a3b8, 0.9);
+        g.fillRoundedRect(obs.x + 10, obs.y + 8, obs.width * 0.56, obs.height * 0.48, 18);
+        g.fillStyle(0xe2e8f0, 0.45);
+        g.fillRoundedRect(obs.x + 14, obs.y + 10, obs.width * 0.28, obs.height * 0.22, 10);
+        g.lineStyle(3, 0x1e293b, 1);
+        g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height - 4, 28);
         break;
       }
       case 'log': {
+        // 3D cylindrical wooden log
+        g.fillStyle(0x451a03, 1);
+        g.fillRoundedRect(obs.x, obs.y + 6, obs.width, obs.height, 14);
         g.fillStyle(0x78350f, 1);
-        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height, 14);
+        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height - 4, 14);
+        g.fillStyle(0x92400e, 1);
+        g.fillRoundedRect(obs.x + 6, obs.y + 4, obs.width - 12, obs.height * 0.45, 8);
         g.lineStyle(2, 0x451a03, 1);
-        g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height, 14);
+        g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height - 4, 14);
         g.fillStyle(0xd97706, 1);
-        g.fillCircle(obs.x + 14, obs.y + obs.height / 2, obs.height * 0.34);
+        g.fillCircle(obs.x + 14, obs.y + obs.height / 2 - 2, obs.height * 0.32);
+        g.fillStyle(0xfef3c7, 0.5);
+        g.fillCircle(obs.x + 14, obs.y + obs.height / 2 - 2, obs.height * 0.14);
         break;
       }
       case 'bush': {
         const bx = obs.x + obs.width / 2;
         const by = obs.y + obs.height / 2;
+        g.fillStyle(0x14532d, 1);
+        g.fillCircle(bx - 16, by + 4, obs.height * 0.42);
+        g.fillCircle(bx + 16, by + 4, obs.height * 0.42);
         g.fillStyle(0x15803d, 1);
         g.fillCircle(bx - 16, by, obs.height * 0.42);
         g.fillCircle(bx + 16, by, obs.height * 0.42);
         g.fillStyle(0x22c55e, 1);
-        g.fillCircle(bx, by - 6, obs.height * 0.45);
+        g.fillCircle(bx, by - 7, obs.height * 0.45);
+        g.fillStyle(0x86efac, 0.65);
+        g.fillCircle(bx - 8, by - 14, obs.height * 0.2);
         break;
       }
       case 'tree': {
+        const tx = obs.x + obs.width / 2;
+        const ty = obs.y + obs.height / 2;
+        // 3D trunk base + multi-tiered sunlit foliage canopy
+        g.fillStyle(0x78350f, 1);
+        g.fillCircle(tx, ty + obs.height * 0.22, obs.width * 0.16);
         g.fillStyle(0x14532d, 1);
-        g.fillCircle(obs.x + obs.width / 2, obs.y + obs.height / 2, obs.width * 0.48);
+        g.fillCircle(tx, ty + 4, obs.width * 0.48);
+        g.fillStyle(0x15803d, 1);
+        g.fillCircle(tx, ty - 2, obs.width * 0.45);
         g.fillStyle(0x16a34a, 1);
-        g.fillCircle(obs.x + obs.width * 0.45, obs.y + obs.height * 0.44, obs.width * 0.36);
-        g.fillStyle(0x4ade80, 0.75);
-        g.fillCircle(obs.x + obs.width * 0.38, obs.y + obs.height * 0.36, obs.width * 0.18);
+        g.fillCircle(tx - obs.width * 0.05, ty - 8, obs.width * 0.36);
+        g.fillStyle(0x4ade80, 0.85);
+        g.fillCircle(tx - obs.width * 0.12, ty - 14, obs.width * 0.2);
         break;
       }
       case 'wall': {
         if (groundStyle === 'street') {
+          g.fillStyle(0x475569, 1);
+          g.fillRect(obs.x, obs.y + 6, obs.width, obs.height);
           g.fillStyle(0x94a3b8, 1);
-          g.fillRect(obs.x, obs.y, obs.width, obs.height);
-          g.lineStyle(2, 0xcbd5e1, 0.7);
-          g.strokeRect(obs.x, obs.y, obs.width, obs.height);
+          g.fillRect(obs.x, obs.y, obs.width, obs.height - 6);
+          g.lineStyle(2, 0xe2e8f0, 0.85);
+          g.strokeRect(obs.x, obs.y, obs.width, obs.height - 6);
         } else {
+          g.fillStyle(0x78350f, 1);
+          g.fillRoundedRect(obs.x, obs.y + 7, obs.width, obs.height, 6);
           g.fillStyle(0xb45309, 1);
-          g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height, 6);
-          g.lineStyle(2, 0x78350f, 1);
-          g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height, 6);
+          g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height - 6, 6);
+          g.fillStyle(0xd97706, 0.6);
+          g.fillRoundedRect(obs.x + 4, obs.y + 3, obs.width - 8, Math.max(4, obs.height * 0.35), 4);
+          g.lineStyle(2, 0x451a03, 1);
+          g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height - 6, 6);
         }
         break;
       }
       case 'carousel': {
         const cx = obs.x + obs.width / 2;
         const cy = obs.y + obs.height / 2;
+        g.fillStyle(0xb45309, 1);
+        g.fillCircle(cx, cy + 7, obs.width / 2);
         g.fillStyle(0xfbbf24, 1);
         g.fillCircle(cx, cy, obs.width / 2);
         g.fillStyle(0xef4444, 1);
-        g.fillCircle(cx, cy, obs.width * 0.36);
+        g.fillCircle(cx, cy - 3, obs.width * 0.38);
         g.fillStyle(0x3b82f6, 1);
-        g.fillCircle(cx, cy, obs.width * 0.2);
+        g.fillCircle(cx, cy - 6, obs.width * 0.24);
+        g.fillStyle(0xfef08a, 1);
+        g.fillCircle(cx, cy - 8, obs.width * 0.1);
         g.lineStyle(4, 0xfef08a, 1);
         g.strokeCircle(cx, cy, obs.width / 2);
         break;
       }
       case 'fountain': {
+        const fx = obs.x + obs.width / 2;
+        const fy = obs.y + obs.height / 2;
+        g.fillStyle(0x475569, 1);
+        g.fillCircle(fx, fy + 6, obs.width / 2);
         g.fillStyle(0x94a3b8, 1);
-        g.fillCircle(obs.x + obs.width / 2, obs.y + obs.height / 2, obs.width / 2);
+        g.fillCircle(fx, fy, obs.width / 2);
+        g.fillStyle(0x0284c7, 1);
+        g.fillCircle(fx, fy - 2, obs.width * 0.4);
         g.fillStyle(0x38bdf8, 1);
-        g.fillCircle(obs.x + obs.width / 2, obs.y + obs.height / 2, obs.width * 0.36);
-        g.lineStyle(3, 0xe0f2fe, 0.8);
-        g.strokeCircle(obs.x + obs.width / 2, obs.y + obs.height / 2, obs.width * 0.22);
+        g.fillCircle(fx, fy - 4, obs.width * 0.34);
+        g.fillStyle(0xe0f2fe, 0.9);
+        g.fillCircle(fx, fy - 6, obs.width * 0.14);
         break;
       }
       case 'slide': {
+        g.fillStyle(0x9d174d, 1);
+        g.fillRoundedRect(obs.x, obs.y + 7, obs.width, obs.height, 14);
         g.fillStyle(0xec4899, 1);
-        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height, 14);
+        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height - 5, 14);
         g.fillStyle(0xfde047, 1);
-        g.fillRoundedRect(obs.x + 14, obs.y + 18, obs.width - 28, obs.height - 36, 8);
+        g.fillRoundedRect(obs.x + 14, obs.y + 14, obs.width - 28, obs.height - 34, 8);
+        g.fillStyle(0xffffff, 0.35);
+        g.fillRoundedRect(obs.x + 18, obs.y + 16, (obs.width - 36) * 0.45, obs.height - 40, 6);
         break;
       }
       case 'bench':
       case 'crate': {
+        g.fillStyle(0x451a03, 1);
+        g.fillRoundedRect(obs.x, obs.y + 6, obs.width, obs.height, 8);
         g.fillStyle(0x92400e, 1);
-        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height, 8);
+        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height - 4, 8);
+        g.fillStyle(0xd97706, 0.55);
+        g.fillRoundedRect(obs.x + 4, obs.y + 3, obs.width - 8, obs.height * 0.4, 4);
         g.lineStyle(2, 0x451a03, 1);
-        g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height, 8);
+        g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height - 4, 8);
         break;
       }
       case 'igloo': {
+        const ix = obs.x + obs.width / 2;
+        const iy = obs.y + obs.height / 2;
+        const ir = obs.width * 0.48;
+        // 3D snow dome + tunnel entrance + brick arcs
+        g.fillStyle(0x7dd3fc, 0.9);
+        g.fillCircle(ix, iy + 6, ir);
         g.fillStyle(0xf8fafc, 1);
-        g.fillCircle(obs.x + obs.width / 2, obs.y + obs.height / 2, obs.width * 0.48);
+        g.fillCircle(ix, iy, ir);
+        g.fillStyle(0xffffff, 0.95);
+        g.fillCircle(ix - ir * 0.18, iy - ir * 0.2, ir * 0.5);
+        g.fillStyle(0x0284c7, 0.85);
+        g.fillRoundedRect(ix - 14, iy + ir * 0.45, 28, 20, 8);
         g.lineStyle(3, 0x7dd3fc, 1);
-        g.strokeCircle(obs.x + obs.width / 2, obs.y + obs.height / 2, obs.width * 0.48);
+        g.strokeCircle(ix, iy, ir);
         break;
       }
       case 'ice_pillar': {
-        g.fillStyle(0x38bdf8, 0.9);
-        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height, 16);
-        g.lineStyle(3, 0xe0f2fe, 1);
-        g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height, 16);
+        // 3D faceted glacier crystal
+        g.fillStyle(0x0284c7, 0.95);
+        g.fillRoundedRect(obs.x, obs.y + 8, obs.width, obs.height, 16);
+        g.fillStyle(0x38bdf8, 0.95);
+        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height - 6, 16);
+        g.fillStyle(0xbae6fd, 0.9);
+        g.fillRoundedRect(obs.x + 6, obs.y + 4, obs.width - 12, obs.height * 0.45, 10);
+        g.lineStyle(3, 0xf0f9ff, 1);
+        g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height - 6, 16);
         break;
       }
       case 'snow_mound': {
-        g.fillStyle(0xf1f5f9, 1);
-        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height, 26);
-        g.lineStyle(2, 0xbae6fd, 1);
-        g.strokeRoundedRect(obs.x, obs.y, obs.width, obs.height, 26);
+        g.fillStyle(0xbae6fd, 1);
+        g.fillRoundedRect(obs.x, obs.y + 6, obs.width, obs.height, 26);
+        g.fillStyle(0xf8fafc, 1);
+        g.fillRoundedRect(obs.x, obs.y, obs.width, obs.height - 4, 26);
+        g.fillStyle(0xffffff, 0.9);
+        g.fillRoundedRect(obs.x + 12, obs.y + 6, obs.width * 0.55, obs.height * 0.42, 16);
         break;
       }
     }

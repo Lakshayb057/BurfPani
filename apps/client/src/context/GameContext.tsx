@@ -325,7 +325,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const initialRoute = parseRouteFromLocation(window.location.pathname);
 
       try {
-        const [refreshed] = await Promise.all([apiClient.refreshSession(), minSplashDelay]);
+        const [refreshed] = await Promise.all([apiClient.restoreSession(), minSplashDelay]);
         if (!cancelled && refreshed?.token && refreshed.user) {
           const isAdminUser =
             refreshed.user.role === 'superadmin' || refreshed.user.role === 'admin';

@@ -13,11 +13,15 @@ export const mascotColorSchema = z.enum([
 ]);
 
 export const mapIdOrRandomSchema = z.enum([
-  'mohalla_playground',
   'city_street',
+  'city_road_only',
   'jungle_safari',
+  'tropical_jungle',
   'fun_park',
+  'carnival_fun_park',
   'ice_valley',
+  'frozen_glacier',
+  'mohalla_playground',
   'random',
 ]);
 

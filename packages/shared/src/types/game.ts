@@ -55,11 +55,15 @@ export type MascotAnimationState =
   | 'defeat';
 
 export type MapId =
-  | 'mohalla_playground'
   | 'city_street'
+  | 'city_road_only'
   | 'jungle_safari'
+  | 'tropical_jungle'
   | 'fun_park'
-  | 'ice_valley';
+  | 'carnival_fun_park'
+  | 'ice_valley'
+  | 'frozen_glacier'
+  | 'mohalla_playground';
 
 export interface RoomSettings {
   matchDurationSec: number;

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import {
-  Play,
   PlusSquare,
   LogIn,
   Palette,
@@ -18,30 +17,18 @@ import { useGame } from '../context/GameContext';
 import { GuestHubScreen } from './GuestHubScreen';
 
 export function MainMenuScreen() {
-  const { user, setScreen, logout, findPublicMatch } = useGame();
+  const { user, setScreen, logout } = useGame();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [quickMatching, setQuickMatching] = useState(false);
   const [showcasePose, setShowcasePose] = useState<'action' | 'frozen' | 'victory'>('action');
 
   if (!user) return null;
   if (user.isGuest) return <GuestHubScreen />;
 
-  const handleQuickPlay = async () => {
-    setQuickMatching(true);
-    try {
-      await findPublicMatch();
-    } catch {
-      // Error banner is displayed by GameContext
-    } finally {
-      setQuickMatching(false);
-    }
-  };
-
   return (
     <ArcadeBackdrop>
-      <div className="mx-auto max-w-6xl px-4 py-7">
-        {/* Top Player Header */}
-        <header className="arcade-card mb-7 flex flex-wrap items-center justify-between gap-4 rounded-2xl px-5 py-3.5">
+      <div className="flex min-h-screen flex-col">
+        {/* Top Full-Width Edge-Aligned Header */}
+        <header className="arcade-card flex shrink-0 flex-wrap items-center justify-between gap-4 rounded-none border-x-0 border-t-0 border-b border-white/20 px-5 py-3">
           <div className="flex items-center gap-4">
             <BrandTitle size="sm" />
           </div>
@@ -66,11 +53,9 @@ export function MainMenuScreen() {
               />
               <div className="text-left">
                 <div className="text-sm font-black text-white">{user.username}</div>
-                {!user.isGuest && (
-                  <div className="text-[11px] font-semibold text-cyan-200">
-                    {`${user.statistics.totalScore} pts • ${user.statistics.matchesWon} wins`}
-                  </div>
-                )}
+                <div className="text-[11px] font-semibold text-cyan-200">
+                  {`${user.statistics.totalScore} pts • ${user.statistics.matchesWon} wins`}
+                </div>
               </div>
             </div>
             <button
@@ -83,179 +68,129 @@ export function MainMenuScreen() {
           </div>
         </header>
 
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* Primary Play & Mode Tiles */}
-          <div className="space-y-4 lg:col-span-8">
-            {user.isGuest ? (
-              <>
-                <button
-                  onClick={() => void handleQuickPlay()}
-                  disabled={quickMatching}
-                  className="group relative flex w-full items-center justify-between overflow-hidden rounded-3xl border border-white/40 bg-gradient-to-r from-cyan-400/90 via-sky-400/85 to-blue-500/90 p-6 text-left text-slate-950 shadow-2xl shadow-cyan-500/25 backdrop-blur-xl transition hover:-translate-y-0.5 hover:brightness-105 disabled:opacity-60"
-                >
-                  <div className="relative z-10">
-                    <div className="text-3xl font-black tracking-tight">
-                      {quickMatching ? 'Joining Open Arena...' : 'Play Random Public Room'}
-                    </div>
-                  </div>
+        {/* Edge-Aligned Left Sidebar + Center Play Cards + Right Mascot Sidebar */}
+        <div className="flex flex-1 flex-col lg:flex-row">
+          {/* Left Sidebar (Flush to Left Edge) */}
+          <aside className="arcade-card flex w-full shrink-0 flex-col justify-between gap-2.5 rounded-none border-y-0 border-l-0 border-r border-white/20 p-4 lg:w-72">
+            <div className="flex flex-col gap-2.5">
+              <button
+                onClick={() => setScreen('customize')}
+                className="glass-subcard group flex items-center gap-3 rounded-2xl p-3.5 text-left transition hover:border-purple-400/60"
+              >
+                <div className="rounded-xl bg-purple-500/20 p-2.5 text-purple-300 ring-1 ring-purple-400/30 transition group-hover:scale-105">
+                  <Palette className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="text-sm font-extrabold text-white">Customize Character</div>
+                  <div className="text-[11px] text-slate-200/75">Style both BARF &amp; PANI mascots</div>
+                </div>
+              </button>
 
-                  <div className="relative z-10 flex items-center gap-3">
-                    <div className="hidden items-center sm:flex">
-                      <MascotPreview mascot="barf" color={user.customization.barfColor} state="chasing" size={76} />
-                      <MascotPreview mascot="pani" color={user.customization.paniColor} state="running" size={76} />
+              <button
+                onClick={() => setScreen('profile')}
+                className="glass-subcard group flex items-center gap-3 rounded-2xl p-3.5 text-left transition hover:border-indigo-400/60"
+              >
+                <div className="rounded-xl bg-indigo-500/20 p-2.5 text-indigo-300 ring-1 ring-indigo-400/30 transition group-hover:scale-105">
+                  <User className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="text-sm font-extrabold text-white">Profile</div>
+                  <div className="text-[11px] text-slate-200/75">Account &amp; personal milestones</div>
+                </div>
+              </button>
+
+              <button
+                onClick={() => setScreen('history')}
+                className="glass-subcard group flex items-center gap-3 rounded-2xl p-3.5 text-left transition hover:border-pink-400/60"
+              >
+                <div className="rounded-xl bg-pink-500/20 p-2.5 text-pink-300 ring-1 ring-pink-400/30 transition group-hover:scale-105">
+                  <History className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="text-sm font-extrabold text-white">Statistics &amp; History</div>
+                  <div className="text-[11px] text-slate-200/75">Past matches &amp; survival records</div>
+                </div>
+              </button>
+
+              <button
+                onClick={() => setScreen('leaderboard')}
+                className="glass-subcard group flex items-center gap-3 rounded-2xl p-3.5 text-left transition hover:border-yellow-400/60"
+              >
+                <div className="rounded-xl bg-yellow-500/20 p-2.5 text-yellow-300 ring-1 ring-yellow-400/30 transition group-hover:scale-105">
+                  <Trophy className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="text-sm font-extrabold text-white">Leaderboard</div>
+                  <div className="text-[11px] text-slate-200/75">Top global scorers &amp; chasers</div>
+                </div>
+              </button>
+            </div>
+
+            <button
+              onClick={() => setSettingsOpen(true)}
+              className="glass-subcard group flex items-center gap-3 rounded-2xl p-3.5 text-left transition hover:border-slate-400/60"
+            >
+              <div className="rounded-xl bg-slate-700/50 p-2.5 text-slate-200 ring-1 ring-white/15 transition group-hover:scale-105">
+                <Settings className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="text-sm font-extrabold text-white">Settings</div>
+                <div className="text-[11px] text-slate-200/75">Audio sliders &amp; controls</div>
+              </div>
+            </button>
+          </aside>
+
+          {/* Center Primary Play & Mode Tiles */}
+          <main className="flex flex-1 items-center justify-center p-6">
+            <div className="w-full max-w-2xl">
+              <div className="grid gap-5 sm:grid-cols-2">
+                <button
+                  onClick={() => setScreen('create-room')}
+                  className="group relative flex min-h-[180px] flex-col justify-between overflow-hidden rounded-3xl border border-white/40 bg-gradient-to-br from-emerald-400/90 via-teal-400/85 to-cyan-500/90 p-6 text-left text-slate-950 shadow-2xl shadow-emerald-500/20 backdrop-blur-xl transition hover:-translate-y-0.5 hover:brightness-105"
+                >
+                  <div className="inline-flex w-fit items-center gap-1.5 rounded-full bg-slate-950/15 px-3 py-0.5 text-[11px] font-black uppercase tracking-wider text-slate-950">
+                    <PlusSquare className="h-3.5 w-3.5" /> Host Private Lobby
+                  </div>
+                  <div className="mt-4 flex items-end justify-between gap-2">
+                    <div>
+                      <div className="text-2xl font-black tracking-tight">Create Room</div>
+                      <div className="mt-1 text-xs font-semibold text-slate-900/85">
+                        Generate a unique Room ID &amp; pick ground theme
+                      </div>
                     </div>
-                    <div className="rounded-2xl bg-slate-950/15 p-3 transition group-hover:scale-110">
-                      <Play className="h-9 w-9 fill-slate-950" />
+                    <div className="rounded-2xl bg-slate-950/15 p-2.5 transition group-hover:scale-110">
+                      <PlusSquare className="h-7 w-7" />
                     </div>
                   </div>
                 </button>
 
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <button
-                    onClick={() => setScreen('customize')}
-                    className="arcade-card group flex items-center gap-3.5 rounded-2xl p-4 text-left transition hover:-translate-y-0.5 hover:border-purple-400/60"
-                  >
-                    <div className="rounded-2xl bg-purple-500/20 p-3 text-purple-300 ring-1 ring-purple-400/30 transition group-hover:scale-105">
-                      <Palette className="h-6 w-6" />
-                    </div>
+                <button
+                  onClick={() => setScreen('join-room')}
+                  className="group relative flex min-h-[180px] flex-col justify-between overflow-hidden rounded-3xl border border-white/40 bg-gradient-to-br from-cyan-400/90 via-sky-400/85 to-indigo-500/90 p-6 text-left text-slate-950 shadow-2xl shadow-cyan-500/20 backdrop-blur-xl transition hover:-translate-y-0.5 hover:brightness-105"
+                >
+                  <div className="inline-flex w-fit items-center gap-1.5 rounded-full bg-slate-950/15 px-3 py-0.5 text-[11px] font-black uppercase tracking-wider text-slate-950">
+                    <LogIn className="h-3.5 w-3.5" /> Invite Code
+                  </div>
+                  <div className="mt-4 flex items-end justify-between gap-2">
                     <div>
-                      <div className="font-extrabold text-white">Customize Character</div>
-                      <div className="text-xs text-slate-200/75">Style both BARF &amp; PANI mascots</div>
-                    </div>
-                  </button>
-
-                  <button
-                    onClick={() => setSettingsOpen(true)}
-                    className="arcade-card group flex items-center gap-3.5 rounded-2xl p-4 text-left transition hover:-translate-y-0.5 hover:border-slate-400/60"
-                  >
-                    <div className="rounded-2xl bg-slate-700/50 p-3 text-slate-200 ring-1 ring-white/15 transition group-hover:scale-105">
-                      <Settings className="h-6 w-6" />
-                    </div>
-                    <div>
-                      <div className="font-extrabold text-white">Settings</div>
-                      <div className="text-xs text-slate-200/75">Audio sliders &amp; controls</div>
-                    </div>
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <button
-                    onClick={() => setScreen('create-room')}
-                    className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-white/40 bg-gradient-to-br from-emerald-400/90 via-teal-400/85 to-cyan-500/90 p-6 text-left text-slate-950 shadow-2xl shadow-emerald-500/20 backdrop-blur-xl transition hover:-translate-y-0.5 hover:brightness-105"
-                  >
-                    <div className="inline-flex w-fit items-center gap-1.5 rounded-full bg-slate-950/15 px-3 py-0.5 text-[11px] font-black uppercase tracking-wider text-slate-950">
-                      <PlusSquare className="h-3.5 w-3.5" /> Host Private Lobby
-                    </div>
-                    <div className="mt-4 flex items-end justify-between gap-2">
-                      <div>
-                        <div className="text-2xl font-black tracking-tight">Create Room</div>
-                        <div className="mt-1 text-xs font-semibold text-slate-900/85">
-                          Generate a unique Room ID &amp; pick ground theme
-                        </div>
-                      </div>
-                      <div className="rounded-2xl bg-slate-950/15 p-2.5 transition group-hover:scale-110">
-                        <PlusSquare className="h-7 w-7" />
+                      <div className="text-2xl font-black tracking-tight">Join Room</div>
+                      <div className="mt-1 text-xs font-semibold text-slate-900/85">
+                        Enter a friend&apos;s 6-character Room ID
                       </div>
                     </div>
-                  </button>
+                    <div className="rounded-2xl bg-slate-950/15 p-2.5 transition group-hover:scale-110">
+                      <LogIn className="h-7 w-7" />
+                    </div>
+                  </div>
+                </button>
+              </div>
+            </div>
+          </main>
 
-                  <button
-                    onClick={() => setScreen('join-room')}
-                    className="group relative flex flex-col justify-between overflow-hidden rounded-3xl border border-white/40 bg-gradient-to-br from-cyan-400/90 via-sky-400/85 to-indigo-500/90 p-6 text-left text-slate-950 shadow-2xl shadow-cyan-500/20 backdrop-blur-xl transition hover:-translate-y-0.5 hover:brightness-105"
-                  >
-                    <div className="inline-flex w-fit items-center gap-1.5 rounded-full bg-slate-950/15 px-3 py-0.5 text-[11px] font-black uppercase tracking-wider text-slate-950">
-                      <LogIn className="h-3.5 w-3.5" /> Invite Code
-                    </div>
-                    <div className="mt-4 flex items-end justify-between gap-2">
-                      <div>
-                        <div className="text-2xl font-black tracking-tight">Join Room</div>
-                        <div className="mt-1 text-xs font-semibold text-slate-900/85">
-                          Enter a friend&apos;s 6-character Room ID
-                        </div>
-                      </div>
-                      <div className="rounded-2xl bg-slate-950/15 p-2.5 transition group-hover:scale-110">
-                        <LogIn className="h-7 w-7" />
-                      </div>
-                    </div>
-                  </button>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <button
-                    onClick={() => setScreen('customize')}
-                    className="arcade-card group flex items-center gap-3.5 rounded-2xl p-4 text-left transition hover:-translate-y-0.5 hover:border-purple-400/60"
-                  >
-                    <div className="rounded-2xl bg-purple-500/20 p-3 text-purple-300 ring-1 ring-purple-400/30 transition group-hover:scale-105">
-                      <Palette className="h-6 w-6" />
-                    </div>
-                    <div>
-                      <div className="font-extrabold text-white">Customize Character</div>
-                      <div className="text-xs text-slate-200/75">Style both BARF &amp; PANI mascots</div>
-                    </div>
-                  </button>
-
-                  <button
-                    onClick={() => setScreen('profile')}
-                    className="arcade-card group flex items-center gap-3.5 rounded-2xl p-4 text-left transition hover:-translate-y-0.5 hover:border-indigo-400/60"
-                  >
-                    <div className="rounded-2xl bg-indigo-500/20 p-3 text-indigo-300 ring-1 ring-indigo-400/30 transition group-hover:scale-105">
-                      <User className="h-6 w-6" />
-                    </div>
-                    <div>
-                      <div className="font-extrabold text-white">Profile</div>
-                      <div className="text-xs text-slate-200/75">Account &amp; personal milestones</div>
-                    </div>
-                  </button>
-
-                  <button
-                    onClick={() => setScreen('history')}
-                    className="arcade-card group flex items-center gap-3.5 rounded-2xl p-4 text-left transition hover:-translate-y-0.5 hover:border-pink-400/60"
-                  >
-                    <div className="rounded-2xl bg-pink-500/20 p-3 text-pink-300 ring-1 ring-pink-400/30 transition group-hover:scale-105">
-                      <History className="h-6 w-6" />
-                    </div>
-                    <div>
-                      <div className="font-extrabold text-white">Statistics &amp; History</div>
-                      <div className="text-xs text-slate-200/75">Past matches &amp; survival records</div>
-                    </div>
-                  </button>
-
-                  <button
-                    onClick={() => setScreen('leaderboard')}
-                    className="arcade-card group flex items-center gap-3.5 rounded-2xl p-4 text-left transition hover:-translate-y-0.5 hover:border-yellow-400/60"
-                  >
-                    <div className="rounded-2xl bg-yellow-500/20 p-3 text-yellow-300 ring-1 ring-yellow-400/30 transition group-hover:scale-105">
-                      <Trophy className="h-6 w-6" />
-                    </div>
-                    <div>
-                      <div className="font-extrabold text-white">Leaderboard</div>
-                      <div className="text-xs text-slate-200/75">Top global scorers &amp; chasers</div>
-                    </div>
-                  </button>
-
-                  <button
-                    onClick={() => setSettingsOpen(true)}
-                    className="arcade-card group flex items-center gap-3.5 rounded-2xl p-4 text-left transition hover:-translate-y-0.5 hover:border-slate-400/60 sm:col-span-2"
-                  >
-                    <div className="rounded-2xl bg-slate-700/50 p-3 text-slate-200 ring-1 ring-white/15 transition group-hover:scale-105">
-                      <Settings className="h-6 w-6" />
-                    </div>
-                    <div>
-                      <div className="font-extrabold text-white">Settings</div>
-                      <div className="text-xs text-slate-200/75">Audio sliders &amp; controls</div>
-                    </div>
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* Interactive Squad Showcase */}
-          <div className="arcade-card flex flex-col justify-between rounded-3xl p-5 lg:col-span-4">
+          {/* Right Sidebar: Interactive Squad Showcase (Flush to Right Edge) */}
+          <aside className="arcade-card flex w-full shrink-0 flex-col justify-between rounded-none border-y-0 border-r-0 border-l border-white/20 p-5 lg:w-80">
             <div>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-black uppercase tracking-wider text-slate-100">
                   Your Arena Mascots
                 </h3>
@@ -302,6 +237,7 @@ export function MainMenuScreen() {
                         : 'running'
                   }
                   size={104}
+                  facing="left"
                 />
                 <span className="mt-1 text-xs font-black text-cyan-200">💧 PANI</span>
                 <span className="text-[11px] capitalize text-slate-200/80">
@@ -316,7 +252,7 @@ export function MainMenuScreen() {
             >
               Customize Mascot Colors
             </button>
-          </div>
+          </aside>
         </div>
       </div>
 

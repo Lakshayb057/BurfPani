@@ -79,6 +79,10 @@ export interface MapDefinition {
     gridColor: string;
     borderColor: string;
     ambientLabel: string;
+    skyColor?: string;
+    roadColor?: string;
+    accentColor?: string;
+    nightMode?: boolean;
   };
   dimensions: {
     width: number;

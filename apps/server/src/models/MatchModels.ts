@@ -19,8 +19,8 @@ const roomSchema = new Schema<RoomDocument>({
   roomCode: { type: String, required: true },
   hostId: { type: String, required: true },
   visibility: { type: String, enum: ['public', 'private'], default: 'private' },
-  maxPlayers: { type: Number, default: 16 },
-  minPlayers: { type: Number, default: 4 },
+  maxPlayers: { type: Number, default: 12 },
+  minPlayers: { type: Number, default: 3 },
   status: {
     type: String,
     enum: ['created', 'waiting', 'starting', 'playing', 'finished', 'closed'],

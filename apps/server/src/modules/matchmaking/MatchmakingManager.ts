@@ -19,7 +19,7 @@ export class MatchmakingManager {
         }
         return true;
       })
-      // Lowest/earliest created ground first so any ground that drops below 16 players is backfilled first
+      // Lowest/earliest created ground first so any ground that drops below 12 players is backfilled first
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 
     for (const ground of candidates) {
@@ -32,7 +32,7 @@ export class MatchmakingManager {
 
     return this.roomManager.createRoom(user, 'public', {
       minPlayers: 3,
-      maxPlayers: 8,
+      maxPlayers: 12,
       matchDurationSec: 300,
       mapId: preferredMapId,
     });

@@ -118,6 +118,11 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
     res.json({ csrfToken });
   });
 
+  router.get('/auth/session', (req, res: Response) => {
+    const refreshCookie = (req.cookies as Record<string, string> | undefined)?.[REFRESH_COOKIE_NAME];
+    res.json({ hasSession: Boolean(refreshCookie) });
+  });
+
   // 13.1 Authentication APIs
   router.post('/auth/register', registerLimiter, async (req, res: Response) => {
     const parsed = registerSchema.safeParse(req.body);

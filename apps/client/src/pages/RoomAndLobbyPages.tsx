@@ -26,7 +26,7 @@ export function PublicMatchmakingScreen() {
   const { room, user, leaveRoom } = useGame();
   const connectedPlayers = room?.players ?? [];
   const minPlayers = room?.settings.minPlayers ?? 4;
-  const maxPlayers = room?.settings.maxPlayers ?? 16;
+  const maxPlayers = room?.settings.maxPlayers ?? 12;
   const mapLabel =
     room && room.settings.mapId !== 'random'
       ? MAPS[room.settings.mapId]?.name ?? 'Selected Ground'

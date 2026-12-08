@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import Phaser from 'phaser';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Maximize2, Minimize2, Pause } from 'lucide-react';
+import type { PlayerInputPayload } from '@barf-pani/shared';
 import { SettingsModal } from '../components/SettingsModal';
 import { VictoryCrackersOverlay } from '../components/VictoryCrackersOverlay';
 import { VirtualJoystick } from '../components/VirtualJoystick';
 import { useGame } from '../context/GameContext';
-import { ArenaScene } from '../game/ArenaScene';
+import { Arena3DScene } from '../game/Arena3DScene';
 import { getSocket } from '../services/socketClient';
 
 export function GameplayArenaPage() {
@@ -19,11 +19,8 @@ export function GameplayArenaPage() {
     lastRescueEvent,
   } = useGame();
 
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const sceneRef = useRef<ArenaScene | null>(null);
   const joystickVecRef = useRef({ dx: 0, dy: 0 });
-  const snapshotRef = useRef(snapshot);
-  snapshotRef.current = snapshot;
+  const [jumpSignal, setJumpSignal] = useState(0);
 
   const [pauseOpen, setPauseOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -40,71 +37,13 @@ export function GameplayArenaPage() {
     return () => window.clearTimeout(t);
   }, [snapshot?.matchId]);
 
-  // Mount Phaser 3 game once when entering arena
-  useEffect(() => {
-    const el = containerRef.current;
-    const initialSnap = snapshotRef.current;
-    if (!el || !user || !initialSnap) return;
+  const handleSendInput = useCallback((input: PlayerInputPayload) => {
+    getSocket()?.emit('player:input', input);
+  }, []);
 
-    el.innerHTML = '';
-
-    const scene = new ArenaScene({
-      localUserId: user.id,
-      initialMapId: initialSnap.mapId,
-      initialSnapshot: initialSnap,
-      getJoystickVector: () => joystickVecRef.current,
-      onSendInput: (input) => {
-        getSocket()?.emit('player:input', input);
-      },
-      onPauseRequest: () => setPauseOpen((prev) => !prev),
-    });
-    sceneRef.current = scene;
-
-    const game = new Phaser.Game({
-      type: Phaser.AUTO,
-      parent: el,
-      width: el.clientWidth || window.innerWidth,
-      height: el.clientHeight || window.innerHeight,
-      scale: {
-        mode: Phaser.Scale.RESIZE,
-      },
-      render: {
-        antialias: true,
-        powerPreference: 'high-performance',
-      },
-      fps: {
-        target: 60,
-        forceSetTimeOut: false,
-      },
-      scene: [scene],
-      backgroundColor: '#020617',
-    });
-
-    return () => {
-      sceneRef.current = null;
-      game.destroy(true);
-      el.innerHTML = '';
-    };
-    // Intentionally mount once per matchId
-  }, [user?.id, snapshot?.matchId]);
-
-  useEffect(() => {
-    if (snapshot && sceneRef.current) {
-      sceneRef.current.applySnapshot(snapshot);
-    }
-  }, [snapshot]);
-
-  useEffect(() => {
-    if (lastFreezeEvent && sceneRef.current) {
-      sceneRef.current.triggerFreezeEffect(lastFreezeEvent.x, lastFreezeEvent.y);
-    }
-  }, [lastFreezeEvent]);
-
-  useEffect(() => {
-    if (lastRescueEvent && sceneRef.current) {
-      sceneRef.current.triggerRescueEffect(lastRescueEvent.x, lastRescueEvent.y);
-    }
-  }, [lastRescueEvent]);
+  const handlePauseRequest = useCallback(() => {
+    setPauseOpen((prev) => !prev);
+  }, []);
 
   const toggleFullscreen = async () => {
     try {
@@ -131,8 +70,19 @@ export function GameplayArenaPage() {
 
   return (
     <div className="relative h-[100svh] w-screen overflow-hidden bg-slate-950 select-none">
-      {/* Phaser Canvas Mount */}
-      <div ref={containerRef} className="h-full w-full" />
+      {/* Full 3D Three.js Arena Canvas */}
+      <div className="h-full w-full">
+        <Arena3DScene
+          localUserId={user.id}
+          snapshot={snapshot}
+          getJoystickVector={() => joystickVecRef.current}
+          jumpSignal={jumpSignal}
+          lastFreezeEvent={lastFreezeEvent}
+          lastRescueEvent={lastRescueEvent}
+          onSendInput={handleSendInput}
+          onPauseRequest={handlePauseRequest}
+        />
+      </div>
 
       {/* Top-Left Excel-Style Hits Table (Player | Burf | Pani) */}
       <div className="glass-subcard pointer-events-none absolute top-2 left-2 z-20 max-h-40 overflow-hidden rounded-xl border border-white/25 sm:top-3 sm:left-3 sm:max-h-56">
@@ -149,7 +99,7 @@ export function GameplayArenaPage() {
             </tr>
           </thead>
           <tbody>
-            {sortedHits.slice(0, 8).map((p, idx) => {
+            {sortedHits.slice(0, 12).map((p, idx) => {
               const isMe = p.userId === user.id;
               return (
                 <tr
@@ -267,9 +217,9 @@ export function GameplayArenaPage() {
         </div>
       )}
 
-      {/* Centered Mobile / Touch Virtual Joystick */}
+      {/* Mobile / Touch Virtual Joystick + Jump Button */}
       <div
-        className={`fixed bottom-4 left-1/2 z-20 -translate-x-1/2 sm:bottom-5 ${
+        className={`fixed bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-4 sm:bottom-5 ${
           isTouchDevice ? '' : 'lg:hidden'
         }`}
       >
@@ -278,6 +228,13 @@ export function GameplayArenaPage() {
             joystickVecRef.current = vec;
           }}
         />
+        <button
+          type="button"
+          onPointerDown={() => setJumpSignal((n) => n + 1)}
+          className="flex h-14 w-14 items-center justify-center rounded-full border-2 border-cyan-300/70 bg-cyan-500/80 text-xs font-black tracking-wider text-slate-950 shadow-lg backdrop-blur active:scale-95"
+        >
+          JUMP
+        </button>
       </div>
 
       {/* Main-Screen End-of-Match Victory Symbol + Crackers Celebration */}
