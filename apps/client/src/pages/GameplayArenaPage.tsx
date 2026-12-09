@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Maximize2, Minimize2, Pause, RotateCcw, Settings } from 'lucide-react';
+import { Maximize2, Minimize2, Pause, Settings } from 'lucide-react';
 import type { PlayerInputPayload } from '@barf-pani/shared';
 import { SettingsModal } from '../components/SettingsModal';
 import { VictoryCrackersOverlay } from '../components/VictoryCrackersOverlay';
@@ -8,6 +8,7 @@ import { useGame } from '../context/GameContext';
 import { Arena3DScene } from '../game/Arena3DScene';
 import { audioManager } from '../game/AudioManager';
 import { getSocket } from '../services/socketClient';
+import { isFullscreenActive, toggleFullscreenLandscape } from '../utils/fullscreen';
 
 export function GameplayArenaPage() {
   const {
@@ -24,14 +25,9 @@ export function GameplayArenaPage() {
   const [jumpSignal, setJumpSignal] = useState(0);
 
   const [pauseOpen, setPauseOpen] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(() => isFullscreenActive());
   const [roleBannerVisible, setRoleBannerVisible] = useState(true);
   const [controlsOpacity, setControlsOpacity] = useState(() => audioManager.getSettings().controlsOpacity);
-  const [viewport, setViewport] = useState(() =>
-    typeof window !== 'undefined'
-      ? { w: window.innerWidth, h: window.innerHeight }
-      : { w: 1280, h: 720 },
-  );
   const [isTouchDevice] = useState(() =>
     typeof window !== 'undefined'
       ? window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window
@@ -40,18 +36,6 @@ export function GameplayArenaPage() {
 
   useEffect(() => {
     return audioManager.subscribe((s) => setControlsOpacity(s.controlsOpacity));
-  }, []);
-
-  useEffect(() => {
-    const updateViewport = () => {
-      setViewport({ w: window.innerWidth, h: window.innerHeight });
-    };
-    window.addEventListener('resize', updateViewport);
-    window.addEventListener('orientationchange', updateViewport);
-    return () => {
-      window.removeEventListener('resize', updateViewport);
-      window.removeEventListener('orientationchange', updateViewport);
-    };
   }, []);
 
   useEffect(() => {
@@ -69,22 +53,9 @@ export function GameplayArenaPage() {
   }, []);
 
   const toggleFullscreen = async () => {
-    try {
-      if (!document.fullscreenElement) {
-        await document.documentElement.requestFullscreen();
-        setIsFullscreen(true);
-        const orientation = screen.orientation as unknown as { lock?: (mode: string) => Promise<void> };
-        await orientation?.lock?.('landscape').catch(() => {});
-      } else {
-        await document.exitFullscreen();
-        setIsFullscreen(false);
-      }
-    } catch {
-      // Fullscreen unsupported in some mobile browsers
-    }
+    const active = await toggleFullscreenLandscape();
+    setIsFullscreen(active);
   };
-
-  const isSmallPortrait = (isTouchDevice || viewport.w < 1024) && viewport.h > viewport.w;
 
   if (!user || !snapshot) return null;
 
@@ -258,13 +229,21 @@ export function GameplayArenaPage() {
         />
       </div>
 
-      {/* Bottom-Right Mobile / Touch Action & Settings Buttons (default 70% opacity, adjustable in Settings) */}
+      {/* Bottom-Right Mobile / Touch Action, Fullscreen & Settings Buttons (default 70% opacity, adjustable in Settings) */}
       <div
         style={{ opacity: controlsOpacity }}
         className={`fixed right-4 bottom-4 z-20 flex items-end gap-2.5 sm:right-5 sm:bottom-5 ${
           isTouchDevice ? '' : 'lg:hidden'
         }`}
       >
+        <button
+          type="button"
+          onClick={() => void toggleFullscreen()}
+          aria-label="Toggle full screen"
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-white/30 bg-slate-900/75 text-slate-100 shadow-lg backdrop-blur active:scale-95"
+        >
+          {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+        </button>
         <button
           type="button"
           onClick={() => setPauseOpen(true)}
@@ -281,19 +260,6 @@ export function GameplayArenaPage() {
           JUMP
         </button>
       </div>
-
-      {/* Landscape-Only Enforcement Overlay on Small Portrait Screens */}
-      {isSmallPortrait && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-slate-950/95 p-6 text-center text-white backdrop-blur-lg">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-cyan-400/40 bg-cyan-500/15 text-cyan-300">
-            <RotateCcw className="h-8 w-8 animate-spin" style={{ animationDuration: '4s' }} />
-          </div>
-          <h2 className="text-xl font-black tracking-wide">Rotate Device to Landscape</h2>
-          <p className="max-w-xs text-sm text-slate-300">
-            BARF-PANI 3D is played in landscape mode on mobile &amp; small screens for full joystick and action controls.
-          </p>
-        </div>
-      )}
 
       {/* Main-Screen End-of-Match Victory Symbol + Crackers Celebration */}
       {results && results.matchId === snapshot.matchId && (

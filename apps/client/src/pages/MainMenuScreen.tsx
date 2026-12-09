@@ -8,11 +8,14 @@ import {
   Settings,
   LogOut,
   Crown,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { ArcadeBackdrop } from '../components/ArcadeDecor';
 import { MascotPreview } from '../components/MascotPreview';
 import { SettingsModal } from '../components/SettingsModal';
 import { useGame } from '../context/GameContext';
+import { isFullscreenActive, toggleFullscreenLandscape } from '../utils/fullscreen';
 import { GuestHubScreen } from './GuestHubScreen';
 import { CreateRoomPanel, JoinRoomPanel } from './RoomAndLobbyPages';
 import { CharacterCustomizationScreen, ProfileScreen } from './CustomizationAndProfilePages';
@@ -31,15 +34,21 @@ type MenuPanelId =
 export function MainMenuScreen() {
   const { user, setScreen, logout } = useGame();
   const [activePanel, setActivePanel] = useState<MenuPanelId>('home');
+  const [isFullscreen, setIsFullscreen] = useState(() => isFullscreenActive());
 
   if (!user) return null;
   if (user.isGuest) return <GuestHubScreen />;
 
+  const handleFullscreen = async () => {
+    const active = await toggleFullscreenLandscape();
+    setIsFullscreen(active);
+  };
+
   return (
     <ArcadeBackdrop>
-      <div className="flex min-h-screen flex-col lg:h-[100svh] lg:flex-row lg:overflow-hidden">
-        {/* Full-Height Fixed Left Sidebar (Flush to Top, Left, and Bottom Edges) */}
-        <aside className="arcade-card flex w-full shrink-0 flex-col justify-between gap-3 rounded-none border-y-0 border-l-0 border-r border-white/20 p-4 lg:h-full lg:w-72 lg:overflow-y-auto">
+      <div className="flex h-[100svh] flex-row overflow-hidden">
+        {/* Full-Height Fixed Left Sidebar (Exact Same Desktop & Mobile Landscape UX) */}
+        <aside className="arcade-card flex h-full w-44 shrink-0 flex-col justify-between gap-2 overflow-y-auto rounded-none border-y-0 border-l-0 border-r border-white/20 p-2.5 sm:w-56 sm:gap-3 sm:p-4 lg:w-72">
           <div className="flex flex-col gap-2.5">
             {/* Clickable User Profile Card at Top of Sidebar */}
             <button
@@ -130,8 +139,21 @@ export function MainMenuScreen() {
             </button>
 
             <button
+              type="button"
+              onClick={() => void handleFullscreen()}
+              className="group flex items-center gap-3 rounded-2xl p-3 text-left transition hover:bg-white/10"
+            >
+              <div className="rounded-xl bg-cyan-500/20 p-2 text-cyan-300 ring-1 ring-cyan-400/30 transition group-hover:scale-105 sm:p-2.5">
+                {isFullscreen ? <Minimize2 className="h-4 w-4 sm:h-5 sm:w-5" /> : <Maximize2 className="h-4 w-4 sm:h-5 sm:w-5" />}
+              </div>
+              <div className="text-xs font-extrabold text-white sm:text-sm">
+                {isFullscreen ? 'Exit Full Screen' : 'Full Screen'}
+              </div>
+            </button>
+
+            <button
               onClick={() => void logout()}
-              className="flex items-center justify-center gap-2 rounded-2xl border border-rose-400/35 bg-rose-500/15 px-4 py-2.5 text-sm font-black text-rose-100 transition hover:bg-rose-500/25"
+              className="flex items-center justify-center gap-2 rounded-2xl border border-rose-400/35 bg-rose-500/15 px-3 py-2 text-xs font-black text-rose-100 transition hover:bg-rose-500/25 sm:px-4 sm:py-2.5 sm:text-sm"
             >
               <LogOut className="h-4 w-4" />
               Logout
@@ -140,8 +162,8 @@ export function MainMenuScreen() {
         </aside>
 
         {/* Main Play Cards + Right Mascot Sidebar (No Top Bar, Internal Scroll Only) */}
-        <div className="flex min-h-0 flex-1 flex-col lg:h-full lg:flex-row lg:overflow-hidden">
-            <main className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto p-6">
+        <div className="flex h-full min-h-0 flex-1 flex-row overflow-hidden">
+            <main className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto p-3 sm:p-6">
               <div className="my-auto flex w-full justify-center">
               {activePanel === 'create-room' ? (
                 <CreateRoomPanel onBack={() => setActivePanel('home')} />
@@ -207,7 +229,7 @@ export function MainMenuScreen() {
 
             {/* Right Mascot Buttons Only (Flush to Right Edge, Slide in from Right) */}
             {activePanel === 'home' && (
-              <aside className="flex w-full shrink-0 flex-col justify-center gap-4 overflow-hidden py-4 pr-0 pl-4 lg:h-full lg:w-64">
+              <aside className="flex h-full w-36 shrink-0 flex-col justify-center gap-3 overflow-hidden py-3 pr-0 pl-2 sm:w-48 sm:gap-4 sm:py-4 sm:pl-4 lg:w-64">
                 <button
                   type="button"
                   onClick={() => setActivePanel('customize')}
