@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowLeft, Snowflake, Droplets, Timer, ShieldCheck } from 'lucide-react';
+import { Snowflake, Droplets, Timer, ShieldCheck } from 'lucide-react';
 
 export function ArcadeBackdrop({
   children,
@@ -51,33 +51,18 @@ export function BrandTitle({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
 
 export function PageBackHeader({
   title,
-  subtitle,
-  onBack,
   rightSlot,
 }: {
   title: string;
   subtitle?: string;
-  onBack: () => void;
+  onBack?: () => void;
   rightSlot?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <button
-          onClick={onBack}
-          className="glass-btn mb-2 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold text-white transition"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" /> Back to Menu
-        </button>
-        <h1 className="text-3xl font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(2,6,23,0.85)]">
-          {title}
-        </h1>
-        {subtitle && (
-          <p className="mt-1 text-sm font-medium text-slate-200 drop-shadow-[0_1px_6px_rgba(2,6,23,0.9)]">
-            {subtitle}
-          </p>
-        )}
-      </div>
+    <div className="sticky top-0 z-20 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-950/35 px-3 py-2.5 backdrop-blur-md">
+      <h1 className="text-xl font-black tracking-tight text-white drop-shadow-[0_2px_10px_rgba(2,6,23,0.85)] sm:text-2xl lg:text-3xl">
+        {title}
+      </h1>
       {rightSlot}
     </div>
   );

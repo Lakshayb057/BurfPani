@@ -80,14 +80,14 @@ export class RoomManager {
       ...partialSettings,
     };
 
-    // Clamp capacity & minPlayers safely: public guest grounds are fixed 5-min, 3-min-players, 12-max-players
+    // Clamp capacity & minPlayers safely: public guest grounds are fixed 5-min, 4-min-players, 12-max-players
     if (visibility === 'public') {
       settings.maxPlayers = 12;
-      settings.minPlayers = 3;
+      settings.minPlayers = 4;
       settings.matchDurationSec = 300;
     } else {
-      settings.maxPlayers = Math.min(gameConfig.maxPlayers, Math.max(3, settings.maxPlayers));
-      settings.minPlayers = Math.min(settings.maxPlayers, Math.max(3, settings.minPlayers));
+      settings.maxPlayers = Math.min(gameConfig.maxPlayers, Math.max(4, settings.maxPlayers));
+      settings.minPlayers = Math.min(settings.maxPlayers, Math.max(4, settings.minPlayers));
     }
 
     const hostPlayer: LobbyPlayer = {
@@ -199,7 +199,9 @@ export class RoomManager {
 
     room.players.delete(userId);
 
-    if (room.players.size === 0) {
+    const hasRemainingHuman = Array.from(room.players.values()).some((p) => !p.isBot);
+    if (room.players.size === 0 || !hasRemainingHuman) {
+      room.players.clear();
       room.status = 'closed';
       this.roomsByCode.delete(roomCode);
       return { roomCode, room: null, closed: true };
@@ -207,7 +209,10 @@ export class RoomManager {
 
     if (room.hostId === userId) {
       const candidates = Array.from(room.players.values()).sort((a, b) => a.joinedAt - b.joinedAt);
-      const nextHost = candidates.find((p) => p.connected) ?? candidates[0];
+      const nextHost =
+        candidates.find((p) => !p.isBot && p.connected) ??
+        candidates.find((p) => p.connected) ??
+        candidates[0];
       if (nextHost) {
         room.hostId = nextHost.userId;
         nextHost.isHost = true;
@@ -217,6 +222,62 @@ export class RoomManager {
     }
 
     return { roomCode, room: this.toRoomInfo(room), closed: false };
+  }
+
+  ensureBotsForPublicRoom(roomCodeRaw: string, targetBotCount = 3): RoomInfo | null {
+    const room = this.roomsByCode.get(roomCodeRaw.trim().toUpperCase());
+    if (!room || room.visibility !== 'public' || room.status === 'closed') {
+      return null;
+    }
+
+    const botRoster: Array<{
+      name: string;
+      barfColor: LobbyPlayer['customization']['barfColor'];
+      paniColor: LobbyPlayer['customization']['paniColor'];
+    }> = [
+      { name: 'Bot_Frost', barfColor: 'red', paniColor: 'cyan' },
+      { name: 'Bot_Aqua', barfColor: 'orange', paniColor: 'blue' },
+      { name: 'Bot_Bolt', barfColor: 'purple', paniColor: 'green' },
+    ];
+
+    let existingBots = Array.from(room.players.values()).filter((p) => p.isBot).length;
+    for (let i = 0; i < botRoster.length && existingBots < targetBotCount; i++) {
+      if (room.players.size >= room.settings.maxPlayers) break;
+      const spec = botRoster[i];
+      const botId = `bot_${room.roomCode}_${i + 1}`;
+      if (room.players.has(botId)) continue;
+
+      room.players.set(botId, {
+        userId: botId,
+        username: spec.name,
+        isGuest: true,
+        isBot: true,
+        isHost: false,
+        isReady: true,
+        state: 'ready',
+        customization: {
+          barfColor: spec.barfColor,
+          paniColor: spec.paniColor,
+        },
+        connected: true,
+        joinedAt: Date.now() + i,
+      });
+      existingBots += 1;
+    }
+
+    return this.toRoomInfo(room);
+  }
+
+  removeOneBot(roomCodeRaw: string): string | null {
+    const room = this.roomsByCode.get(roomCodeRaw.trim().toUpperCase());
+    if (!room) return null;
+    for (const [id, player] of room.players.entries()) {
+      if (player.isBot) {
+        room.players.delete(id);
+        return id;
+      }
+    }
+    return null;
   }
 
   setPlayerReady(userId: string, isReady: boolean): RoomInfo {

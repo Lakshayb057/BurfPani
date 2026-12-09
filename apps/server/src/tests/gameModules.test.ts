@@ -246,4 +246,34 @@ describe('GameEngine Core Mechanics (Freeze, Rescue, Scoring, Victory, Reconnect
     expect(match.speedBoostTeam).toBeNull();
     expect(match.nextSpeedBoostAt).toBeGreaterThan(20_005);
   });
+
+  it('populates 3 bots for solo guest public rooms and steers bots in GameEngine', () => {
+    const rm = new RoomManager();
+    const mm = new MatchmakingManager(rm);
+    const guest = makeUser('g1', 'SoloGuest');
+    const room = mm.findOrCreatePublicRoom(guest, 'city_road_only');
+    const withBots = rm.ensureBotsForPublicRoom(room.roomCode, 3)!;
+    expect(withBots.players).toHaveLength(4);
+    expect(withBots.players.filter((p) => p.isBot)).toHaveLength(3);
+
+    // When the sole human leaves, the bot-only room closes automatically
+    const left = rm.leaveRoom('g1');
+    expect(left?.closed).toBe(true);
+
+    // Bot AI steers Barf chaser toward active runner and Pani runner away from chaser
+    const engine = new GameEngine();
+    const callbacks = makeNoopCallbacks();
+    const botChaser = makeMatchPlayer('b1', 'barf', 400, 500);
+    botChaser.isBot = true;
+    const botRunner = makeMatchPlayer('b2', 'pani', 520, 500);
+    botRunner.isBot = true;
+    const match = createTestMatch([botChaser, botRunner], 180);
+
+    const prevChaserX = botChaser.x;
+    const prevRunnerX = botRunner.x;
+    engine.stepTick(match, 1 / 30, 1000, callbacks);
+    expect(botChaser.x).toBeGreaterThan(prevChaserX);
+    expect(botRunner.x).toBeGreaterThan(prevRunnerX);
+    engine.stopTimers(match);
+  });
 });

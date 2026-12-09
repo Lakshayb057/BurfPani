@@ -18,13 +18,31 @@ export default defineConfig(({ mode }) => ({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:4000',
+        target: 'http://127.0.0.1:4000',
         changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on('error', (err, _req, res) => {
+            if ('writeHead' in res && !res.headersSent) {
+              res.writeHead(503, { 'Content-Type': 'application/json' });
+              res.end(JSON.stringify({ error: 'Server starting...', code: 'SERVER_STARTING' }));
+            }
+            if ((err as NodeJS.ErrnoException).code !== 'ECONNREFUSED') {
+              console.error('[vite api proxy]', err.message);
+            }
+          });
+        },
       },
       '/socket.io': {
-        target: 'http://localhost:4000',
+        target: 'http://127.0.0.1:4000',
         changeOrigin: true,
         ws: true,
+        configure: (proxy) => {
+          proxy.on('error', (err) => {
+            if ((err as NodeJS.ErrnoException).code !== 'ECONNREFUSED') {
+              console.error('[vite ws proxy]', err.message);
+            }
+          });
+        },
       },
     },
   },

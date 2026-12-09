@@ -331,7 +331,7 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     for (const s of sockets) s.disconnect();
   }, 20000);
 
-  it('auto-launches 5-min public grounds at 3 guests, scales to Ground 2 at 13th guest, and backfills Ground 1 when a slot opens', async () => {
+  it('auto-launches 5-min public grounds at 1 guest + 3 bots (4 total), scales to Ground 2 at 13th guest, and backfills Ground 1', async () => {
     const sockets: ClientSock[] = await Promise.all(
       Array.from({ length: 14 }, async (_, idx) => {
         const res = await request(serverApp.app)
@@ -342,38 +342,27 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
       }),
     );
 
-    // Guests 1..2 wait in Ground 1 (minPlayers = 3, maxPlayers = 12, matchDurationSec = 300)
-    const firstTwo = [];
-    for (let i = 0; i < 2; i++) {
-      const res = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
-        sockets[i].emit('matchmaking:join', { mapId: 'city_street' }, (ack) => resolve(ack));
-      });
-      expect(res.ok).toBe(true);
-      firstTwo.push(res.room!);
-    }
-    const ground1Code = firstTwo[0].roomCode;
-    expect(firstTwo[0].settings.minPlayers).toBe(3);
-    expect(firstTwo[0].settings.maxPlayers).toBe(12);
-    expect(firstTwo[0].settings.matchDurationSec).toBe(300);
-    expect(firstTwo[0].settings.mapId).toBe('city_street');
-    expect(firstTwo[1].roomCode).toBe(ground1Code);
-    expect(firstTwo[1].status).toBe('waiting');
-
-    // 3rd guest triggers automatic 5-min match launch
+    // 1st solo guest triggers automatic 5-min match launch with 3 AI bots (4 total)
     const startSnapPromise = new Promise<GameStateSnapshot>((resolve) => {
       sockets[0].once('game:start', (snap) => resolve(snap));
     });
-    const third = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
-      sockets[2].emit('matchmaking:join', { mapId: 'city_street' }, (ack) => resolve(ack));
+    const first = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
+      sockets[0].emit('matchmaking:join', { mapId: 'city_street' }, (ack) => resolve(ack));
     });
-    expect(third.ok).toBe(true);
-    expect(third.room?.roomCode).toBe(ground1Code);
+    expect(first.ok).toBe(true);
+    const ground1Code = first.room!.roomCode;
+    expect(first.room!.settings.minPlayers).toBe(4);
+    expect(first.room!.settings.maxPlayers).toBe(12);
+    expect(first.room!.settings.matchDurationSec).toBe(300);
+    expect(first.room!.settings.mapId).toBe('city_street');
+
     const startSnap = await startSnapPromise;
-    expect(startSnap.players).toHaveLength(3);
+    expect(startSnap.players).toHaveLength(4);
+    expect(startSnap.players.filter((p) => p.isBot)).toHaveLength(3);
     expect(startSnap.remainingSec).toBeGreaterThan(290);
 
-    // Guests 4..12 drop into Ground 1 mid-match
-    for (let i = 3; i < 12; i++) {
+    // Guests 2..12 drop into Ground 1 mid-match (evicting bots as needed above 9 humans)
+    for (let i = 1; i < 12; i++) {
       const dropInPromise = new Promise<GameStateSnapshot>((resolve) => {
         sockets[i].once('game:start', (snap) => resolve(snap));
       });
@@ -385,7 +374,7 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
       await dropInPromise;
     }
 
-    // 13th guest overflows Ground 1 (12/12) -> server creates Ground 2
+    // 13th guest overflows Ground 1 (12/12 humans) -> server creates Ground 2 (with 3 bots)
     const thirteenth = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) => {
       sockets[12].emit('matchmaking:join', { mapId: 'city_street' }, (ack) => resolve(ack));
     });

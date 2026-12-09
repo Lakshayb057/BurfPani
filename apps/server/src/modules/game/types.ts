@@ -12,6 +12,7 @@ export interface ActiveMatchPlayer {
   userId: string;
   username: string;
   isGuest: boolean;
+  isBot?: boolean;
   team: Team;
   state: PlayerState;
   preDisconnectState?: PlayerState;

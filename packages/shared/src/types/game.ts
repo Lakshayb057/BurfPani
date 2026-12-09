@@ -79,6 +79,7 @@ export interface LobbyPlayer {
   userId: string;
   username: string;
   isGuest: boolean;
+  isBot?: boolean;
   avatar?: string;
   isHost: boolean;
   isReady: boolean;
@@ -130,6 +131,7 @@ export interface PlayerSnapshot {
   rescueImmunityUntil: number;
   lastProcessedInputSeq: number;
   connected: boolean;
+  isBot?: boolean;
 }
 
 export interface SpeedBoostState {

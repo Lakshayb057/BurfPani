@@ -25,6 +25,6 @@ services:
       - key: LOBBY_COUNTDOWN_SEC
         value: "5"
       - key: MIN_PLAYERS_PER_ROOM
-        value: "3"
+        value: "4"
       - key: MAX_PLAYERS_PER_ROOM
         value: "12"

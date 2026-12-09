@@ -255,10 +255,13 @@ export function registerSocketHandlers(
       }
       try {
         const prevCode = deps.roomManager.getRoomCodeForUser(auth.sub);
-        const room = deps.matchmakingManager.findOrCreatePublicRoom(
+        let room = deps.matchmakingManager.findOrCreatePublicRoom(
           user,
           parsed.data.mapId ?? 'random',
         );
+        if (room.status === 'waiting') {
+          room = deps.roomManager.ensureBotsForPublicRoom(room.roomCode, 3) ?? room;
+        }
         if (prevCode && prevCode !== room.roomCode) {
           void socket.leave(prevCode);
           const prevUpdated = deps.roomManager.getRoomByCode(prevCode);
@@ -279,7 +282,7 @@ export function registerSocketHandlers(
           room.status === 'waiting' &&
           room.players.filter((p) => p.connected).length >= room.settings.minPlayers
         ) {
-          // BGMI TDM-style: auto-launch immediately once 4+ players are in the ground
+          // Auto-launch immediately once 4+ players (e.g. 1 guest + 3 bots) are in the ground
           deps.matchManager.forceStartMatch(room.roomCode);
         }
         const latest = deps.roomManager.getRoomByCode(room.roomCode) ?? room;

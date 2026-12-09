@@ -31,6 +31,8 @@ export function CharacterCustomizationScreen({
     setSaving(true);
     try {
       await updateCustomization(team === 'barf' ? { barfColor: color } : { paniColor: color });
+    } catch {
+      // Error surfaced cleanly via GameContext banner
     } finally {
       setSaving(false);
     }

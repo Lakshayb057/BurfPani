@@ -97,6 +97,13 @@ export class MatchManager {
       return this.handleReconnect(roomCode, lobbyPlayer.userId);
     }
 
+    // Remove any bot that was evicted from the room to make room for this human player
+    for (const [id, mp] of match.players.entries()) {
+      if (mp.isBot && !room.players.has(id)) {
+        match.players.delete(id);
+      }
+    }
+
     const activePlayers = Array.from(match.players.values()).filter((p) => !p.permanentlyDisconnected);
     const barfCount = activePlayers.filter((p) => p.team === 'barf').length;
     const desiredChasers = calculateChaserCount(activePlayers.length + 1, room.settings.chaserRatio);
@@ -132,6 +139,7 @@ export class MatchManager {
       userId: lobbyPlayer.userId,
       username: lobbyPlayer.username,
       isGuest: lobbyPlayer.isGuest,
+      isBot: lobbyPlayer.isBot,
       team,
       state: team === 'barf' ? 'chaser' : 'running',
       color: getPlayerColorForTeam(lobbyPlayer, team),
@@ -327,6 +335,15 @@ export class MatchManager {
       onMatchEnd: (code, results, endedMatch) => this.handleMatchEnded(code, results, endedMatch),
     });
     return true;
+  }
+
+  removeBotFromMatch(roomCodeRaw: string, botUserId: string): void {
+    const roomCode = roomCodeRaw.trim().toUpperCase();
+    const match = this.activeMatches.get(roomCode);
+    if (!match || match.ended) return;
+    const bot = match.players.get(botUserId);
+    if (!bot || !bot.isBot) return;
+    match.players.delete(botUserId);
   }
 
   kickPlayerFromMatch(roomCodeRaw: string, userId: string): void {

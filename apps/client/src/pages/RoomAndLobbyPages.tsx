@@ -487,6 +487,11 @@ export function RoomLobbyScreen() {
                     <div>
                       <div className="flex items-center gap-1.5 text-sm font-black text-white">
                         {p.username}
+                        {p.isBot && (
+                          <span className="rounded bg-cyan-500/25 px-1.5 py-0.5 text-[10px] font-bold uppercase text-cyan-200">
+                            BOT
+                          </span>
+                        )}
                         {p.isHost && <Crown className="h-4 w-4 text-amber-400" />}
                       </div>
                       <div className="text-[11px] text-slate-200/75">

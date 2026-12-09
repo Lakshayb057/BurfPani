@@ -492,12 +492,25 @@ export function GameProvider({ children }: { children: ReactNode }) {
   };
 
   const updateCustomization = async (patch: Partial<MascotCustomization>) => {
-    const { user: updated } = await apiClient.updateCustomization(patch);
-    setUser(updated);
-    if (updated.isGuest) {
-      setLocalCustomization(updated.customization);
+    try {
+      const { user: updated } = await apiClient.updateCustomization(patch);
+      setUser(updated);
+      if (updated.isGuest) {
+        setLocalCustomization(updated.customization);
+      }
+      getSocket()?.emit('player:customize', updated.customization);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to save customization';
+      if (user?.isGuest && user) {
+        const nextCustom: MascotCustomization = { ...user.customization, ...patch };
+        setUser({ ...user, customization: nextCustom });
+        setLocalCustomization(nextCustom);
+        getSocket()?.emit('player:customize', nextCustom);
+        return;
+      }
+      setBannerError(msg);
+      throw err;
     }
-    getSocket()?.emit('player:customize', updated.customization);
   };
 
   const refreshProfile = async () => {

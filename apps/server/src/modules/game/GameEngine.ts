@@ -7,6 +7,7 @@ import {
   type Team,
 } from '@barf-pani/shared';
 import { gameConfig } from '../../config/gameConfig.js';
+import { BotAIController } from './BotAIController.js';
 import { CollisionEngine } from './CollisionEngine.js';
 import { FreezeManager, type FreezeOutcome } from './FreezeManager.js';
 import { ReconnectionManager } from './ReconnectionManager.js';
@@ -27,6 +28,7 @@ export class GameEngine {
   private readonly freezeManager = new FreezeManager();
   private readonly rescueManager = new RescueManager();
   private readonly collisionEngine = new CollisionEngine(this.freezeManager, this.rescueManager);
+  private readonly botAI = new BotAIController();
   readonly scoreManager = new ScoreManager();
   readonly reconnectionManager = new ReconnectionManager();
 
@@ -83,6 +85,9 @@ export class GameEngine {
 
     const barfMultiplier = match.speedBoostTeam === 'barf' ? 1.2 : 1.0;
     const paniMultiplier = match.speedBoostTeam === 'pani' ? 1.2 : 1.0;
+
+    // 0.5 Authoritative AI steering for guest-mode bots
+    this.botAI.updateBotInputs(match, now);
 
     // 1. Authoritative movement for active chasers and active runners
     for (const player of match.players.values()) {
@@ -258,6 +263,7 @@ export class GameEngine {
         rescueImmunityUntil: p.rescueImmunityUntil,
         lastProcessedInputSeq: p.lastProcessedInputSeq,
         connected: p.connected,
+        isBot: p.isBot,
       });
     }
 

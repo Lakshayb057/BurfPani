@@ -35,6 +35,7 @@ export class TeamAllocationManager {
         userId: lp.userId,
         username: lp.username,
         isGuest: lp.isGuest,
+        isBot: lp.isBot,
         team,
         state: team === 'barf' ? 'chaser' : 'running',
         color: getPlayerColorForTeam(lp, team),

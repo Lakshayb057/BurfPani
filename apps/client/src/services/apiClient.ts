@@ -21,16 +21,16 @@ const LEGACY_TOKEN_KEY = 'barf_pani_token';
 const GUEST_CUSTOMIZATION_KEY = 'barf_pani_guest_customization';
 const CSRF_COOKIE_NAME = 'barf_pani_csrf';
 
-// Access JWT stays strictly in volatile module memory — never in localStorage/sessionStorage
-let memoryAccessToken: string | null = null;
+// Access JWT stays strictly in volatile JS memory (preserved across Vite HMR reloads, never in localStorage/sessionStorage)
+const globalStore = globalThis as unknown as { __barfPaniAccessToken?: string | null };
 let inflightRefreshPromise: Promise<AuthResponse | null> | null = null;
 
 export function getStoredToken(): string | null {
-  return memoryAccessToken;
+  return globalStore.__barfPaniAccessToken ?? null;
 }
 
 export function setStoredToken(token: string | null): void {
-  memoryAccessToken = token;
+  globalStore.__barfPaniAccessToken = token;
   try {
     localStorage.removeItem(LEGACY_TOKEN_KEY);
   } catch {
@@ -131,8 +131,9 @@ async function request<T>(path: string, init: RequestInit = {}, allowRetry = tru
     ...(init.headers as Record<string, string> | undefined),
   };
 
-  if (memoryAccessToken) {
-    headers.Authorization = `Bearer ${memoryAccessToken}`;
+  const token = getStoredToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
   }
 
   if (method !== 'GET' && method !== 'HEAD') {
@@ -155,7 +156,7 @@ async function request<T>(path: string, init: RequestInit = {}, allowRetry = tru
     !path.startsWith('/auth/login') &&
     !path.startsWith('/auth/register')
   ) {
-    const refreshed = await tryRefreshSession();
+    const refreshed = await apiClient.restoreSession();
     if (refreshed?.token) {
       return request<T>(path, init, false);
     }
