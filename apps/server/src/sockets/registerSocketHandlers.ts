@@ -45,6 +45,17 @@ export function registerSocketHandlers(
   },
 ): void {
   const userSockets = new Map<string, string>();
+  const voiceRooms = new Map<string, Map<string, { username: string; socketId: string }>>();
+
+  const leaveVoiceRoom = (roomCode: string, userId: string): void => {
+    const peers = voiceRooms.get(roomCode);
+    if (!peers || !peers.has(userId)) return;
+    peers.delete(userId);
+    if (peers.size === 0) {
+      voiceRooms.delete(roomCode);
+    }
+    io.to(roomCode).emit('voice:peer_left', { userId });
+  };
 
   io.use(async (socket, next) => {
     const token =
@@ -306,6 +317,7 @@ export function registerSocketHandlers(
         deps.matchManager.handleDisconnect(code, auth.sub, gameConfig.reconnectGraceSec);
       }
       const result = deps.roomManager.leaveRoom(auth.sub);
+      leaveVoiceRoom(code, auth.sub);
       void socket.leave(code);
       if (result?.closed) {
         deps.matchManager.cleanupMatch(code);
@@ -413,8 +425,93 @@ export function registerSocketHandlers(
       ack?.({ ok: true, room: updatedRoom, snapshot: snapshot ?? undefined });
     });
 
-    socket.on('player:heartbeat', () => {
-      // Keeps socket alive and verified
+    socket.on('player:heartbeat', (_payload, ack) => {
+      ack?.({ serverTime: Date.now() });
+    });
+
+    // In-Arena WebRTC Voice Chat ("Talk Mode") Signaling
+    socket.on('voice:join', (payload, ack) => {
+      const code = typeof payload?.roomCode === 'string' ? payload.roomCode.trim().toUpperCase() : '';
+      const userRoomCode = deps.roomManager.getRoomCodeForUser(auth.sub);
+      const room = code ? deps.roomManager.getInternalRoom(code) : undefined;
+      if (!room || userRoomCode !== code || room.status !== 'playing') {
+        ack?.({ ok: false, error: 'Voice chat is only available during an active arena match' });
+        return;
+      }
+      const member = room.players.get(auth.sub);
+      if (!member || member.isBot) {
+        ack?.({ ok: false, error: 'Invalid voice participant' });
+        return;
+      }
+
+      let peers = voiceRooms.get(code);
+      if (!peers) {
+        peers = new Map();
+        voiceRooms.set(code, peers);
+      }
+      const existingPeers = Array.from(peers.entries())
+        .filter(([id]) => id !== auth.sub)
+        .map(([userId, info]) => ({ userId, username: info.username }));
+
+      peers.set(auth.sub, { username: member.username, socketId: socket.id });
+      socket.to(code).emit('voice:peer_joined', { userId: auth.sub, username: member.username });
+      ack?.({ ok: true, peers: existingPeers });
+    });
+
+    socket.on('voice:leave', (payload) => {
+      const code =
+        typeof payload?.roomCode === 'string'
+          ? payload.roomCode.trim().toUpperCase()
+          : deps.roomManager.getRoomCodeForUser(auth.sub) ?? '';
+      if (code) leaveVoiceRoom(code, auth.sub);
+    });
+
+    socket.on('voice:offer', (payload) => {
+      const code = deps.roomManager.getRoomCodeForUser(auth.sub);
+      if (!code || !payload?.targetUserId || !payload?.sdp) return;
+      const room = deps.roomManager.getInternalRoom(code);
+      if (!room || room.status !== 'playing' || !room.players.has(payload.targetUserId)) return;
+      const targetSocketId = userSockets.get(payload.targetUserId);
+      if (targetSocketId) {
+        io.to(targetSocketId).emit('voice:offer', { fromUserId: auth.sub, sdp: payload.sdp });
+      }
+    });
+
+    socket.on('voice:answer', (payload) => {
+      const code = deps.roomManager.getRoomCodeForUser(auth.sub);
+      if (!code || !payload?.targetUserId || !payload?.sdp) return;
+      const room = deps.roomManager.getInternalRoom(code);
+      if (!room || room.status !== 'playing' || !room.players.has(payload.targetUserId)) return;
+      const targetSocketId = userSockets.get(payload.targetUserId);
+      if (targetSocketId) {
+        io.to(targetSocketId).emit('voice:answer', { fromUserId: auth.sub, sdp: payload.sdp });
+      }
+    });
+
+    socket.on('voice:ice', (payload) => {
+      const code = deps.roomManager.getRoomCodeForUser(auth.sub);
+      if (!code || !payload?.targetUserId || !payload?.candidate) return;
+      const room = deps.roomManager.getInternalRoom(code);
+      if (!room || room.status !== 'playing' || !room.players.has(payload.targetUserId)) return;
+      const targetSocketId = userSockets.get(payload.targetUserId);
+      if (targetSocketId) {
+        io.to(targetSocketId).emit('voice:ice', {
+          fromUserId: auth.sub,
+          candidate: payload.candidate,
+        });
+      }
+    });
+
+    socket.on('voice:state', (payload) => {
+      const code = deps.roomManager.getRoomCodeForUser(auth.sub);
+      if (!code) return;
+      const room = deps.roomManager.getInternalRoom(code);
+      if (!room || room.status !== 'playing') return;
+      socket.to(code).emit('voice:peer_state', {
+        userId: auth.sub,
+        muted: Boolean(payload?.muted),
+        speaking: Boolean(payload?.speaking),
+      });
     });
 
     socket.on('disconnect', () => {
@@ -427,6 +524,7 @@ export function registerSocketHandlers(
 
       const code = deps.roomManager.getRoomCodeForUser(auth.sub);
       if (!code) return;
+      leaveVoiceRoom(code, auth.sub);
 
       const room = deps.roomManager.getInternalRoom(code);
       if (!room) return;

@@ -247,6 +247,12 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     expect(startSnap.counts.barfActive).toBe(2);
     expect(startSnap.counts.paniActive).toBe(4);
 
+    const hb = await new Promise<{ serverTime: number }>((resolve) =>
+      s1.emit('player:heartbeat', { clientTime: Date.now() }, (res) => resolve(res)),
+    );
+    expect(typeof hb.serverTime).toBe('number');
+    expect(hb.serverTime).toBeGreaterThan(0);
+
     serverApp.matchManager.cleanupMatch(roomCode);
     for (const s of sockets) s.disconnect();
   }, 15000);
@@ -327,6 +333,12 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     expect(nextSnap.tick).toBeGreaterThan(0);
 
     // Clean up match & sockets
+    const hb = await new Promise<{ serverTime: number }>((resolve) =>
+      s1.emit('player:heartbeat', { clientTime: Date.now() }, (res) => resolve(res)),
+    );
+    expect(typeof hb.serverTime).toBe('number');
+    expect(hb.serverTime).toBeGreaterThan(0);
+
     serverApp.matchManager.cleanupMatch(roomCode);
     for (const s of sockets) s.disconnect();
   }, 20000);
@@ -396,4 +408,77 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     serverApp.matchManager.cleanupMatch(ground2Code);
     for (const s of sockets) s.disconnect();
   }, 20000);
+
+  it('serves ICE config to authenticated players and relays WebRTC voice signaling only in active matches', async () => {
+    await request(serverApp.app).get('/api/voice/ice-servers').expect(401);
+
+    const g1 = await request(serverApp.app).post('/api/auth/guest').send({ username: 'VoiceOne' }).expect(201);
+    const g2 = await request(serverApp.app).post('/api/auth/guest').send({ username: 'VoiceTwo' }).expect(201);
+    const id1 = g1.body.user.id as string;
+    const id2 = g2.body.user.id as string;
+
+    const iceRes = await request(serverApp.app)
+      .get('/api/voice/ice-servers')
+      .set('Authorization', `Bearer ${g1.body.token}`)
+      .expect(200);
+    expect(Array.isArray(iceRes.body.iceServers)).toBe(true);
+    expect(iceRes.body.iceServers.length).toBeGreaterThanOrEqual(1);
+
+    const s1 = await connectTestSocket(baseUrl, g1.body.token as string);
+    const s2 = await connectTestSocket(baseUrl, g2.body.token as string);
+
+    // Join same public ground (launches immediately with bots)
+    const start1 = new Promise<GameStateSnapshot>((resolve) => s1.once('game:start', resolve));
+    const join1 = await new Promise<{ ok: boolean; room?: RoomInfo }>((resolve) =>
+      s1.emit('matchmaking:join', { mapId: 'city_road_only' }, (ack) => resolve(ack)),
+    );
+    expect(join1.ok).toBe(true);
+    const roomCode = join1.room!.roomCode;
+    await start1;
+
+    const start2 = new Promise<GameStateSnapshot>((resolve) => s2.once('game:start', resolve));
+    await new Promise<{ ok: boolean }>((resolve) =>
+      s2.emit('matchmaking:join', { mapId: 'city_road_only' }, (ack) => resolve(ack)),
+    );
+    await start2;
+
+    const v1 = await new Promise<{ ok: boolean; peers?: { userId: string }[] }>((resolve) =>
+      s1.emit('voice:join', { roomCode }, (ack) => resolve(ack)),
+    );
+    expect(v1.ok).toBe(true);
+
+    const peerJoined = new Promise<{ userId: string }>((resolve) => s1.once('voice:peer_joined', resolve));
+    const v2 = await new Promise<{ ok: boolean; peers?: { userId: string }[] }>((resolve) =>
+      s2.emit('voice:join', { roomCode }, (ack) => resolve(ack)),
+    );
+    expect(v2.ok).toBe(true);
+    expect(v2.peers?.some((p) => p.userId === id1)).toBe(true);
+    expect((await peerJoined).userId).toBe(id2);
+
+    const offerPromise = new Promise<{ fromUserId: string; sdp: unknown }>((resolve) =>
+      s2.once('voice:offer', resolve),
+    );
+    s1.emit('voice:offer', { targetUserId: id2, sdp: { type: 'offer', sdp: 'v=0' } });
+    expect((await offerPromise).fromUserId).toBe(id1);
+
+    const statePromise = new Promise<{ userId: string; muted: boolean; speaking: boolean }>((resolve) =>
+      s1.once('voice:peer_state', resolve),
+    );
+    s2.emit('voice:state', { muted: false, speaking: true });
+    expect(await statePromise).toEqual({ userId: id2, muted: false, speaking: true });
+
+    const leftPromise = new Promise<{ userId: string }>((resolve) => s1.once('voice:peer_left', resolve));
+    s2.emit('voice:leave', { roomCode });
+    expect((await leftPromise).userId).toBe(id2);
+
+    const hb = await new Promise<{ serverTime: number }>((resolve) =>
+      s1.emit('player:heartbeat', { clientTime: Date.now() }, (res) => resolve(res)),
+    );
+    expect(typeof hb.serverTime).toBe('number');
+    expect(hb.serverTime).toBeGreaterThan(0);
+
+    serverApp.matchManager.cleanupMatch(roomCode);
+    s1.disconnect();
+    s2.disconnect();
+  }, 15000);
 });

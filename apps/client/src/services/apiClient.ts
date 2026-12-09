@@ -281,6 +281,10 @@ export const apiClient = {
     return request<{ matches: MatchHistoryItem[] }>('/users/me/matches');
   },
 
+  getVoiceIceServers(): Promise<{ iceServers: RTCIceServer[] }> {
+    return request<{ iceServers: RTCIceServer[] }>('/voice/ice-servers');
+  },
+
   getPublicRooms(): Promise<{ rooms: PublicRoomSummary[] }> {
     return request<{ rooms: PublicRoomSummary[] }>('/rooms');
   },

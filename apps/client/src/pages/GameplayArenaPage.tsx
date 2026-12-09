@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Maximize2, Minimize2, Pause, Settings } from 'lucide-react';
+import {
+  Maximize2,
+  Mic,
+  MicOff,
+  Minimize2,
+  Pause,
+  Settings,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import type { PlayerInputPayload } from '@barf-pani/shared';
 import { SettingsModal } from '../components/SettingsModal';
 import { VictoryCrackersOverlay } from '../components/VictoryCrackersOverlay';
@@ -7,6 +16,8 @@ import { VirtualJoystick } from '../components/VirtualJoystick';
 import { useGame } from '../context/GameContext';
 import { Arena3DScene } from '../game/Arena3DScene';
 import { audioManager } from '../game/AudioManager';
+import { VoiceChatManager, type VoiceStateSnapshot } from '../game/VoiceChatManager';
+import { useNetworkStats } from '../hooks/useNetworkStats';
 import { getSocket } from '../services/socketClient';
 import { isFullscreenActive, toggleFullscreenLandscape } from '../utils/fullscreen';
 
@@ -27,7 +38,17 @@ export function GameplayArenaPage() {
   const [pauseOpen, setPauseOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(() => isFullscreenActive());
   const [roleBannerVisible, setRoleBannerVisible] = useState(true);
+  const netStats = useNetworkStats(snapshot);
   const [controlsOpacity, setControlsOpacity] = useState(() => audioManager.getSettings().controlsOpacity);
+  const voiceRef = useRef<VoiceChatManager | null>(null);
+  const [voiceState, setVoiceState] = useState<VoiceStateSnapshot>({
+    micMuted: true,
+    speakerEnabled: true,
+    micError: null,
+    localSpeaking: false,
+    peerStates: {},
+    mutedPeerIds: {},
+  });
   const [isTouchDevice] = useState(() =>
     typeof window !== 'undefined'
       ? window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window
@@ -37,6 +58,30 @@ export function GameplayArenaPage() {
   useEffect(() => {
     return audioManager.subscribe((s) => setControlsOpacity(s.controlsOpacity));
   }, []);
+
+  // In-Arena WebRTC Voice Chat ("Talk Mode") — active only while inside the arena
+  useEffect(() => {
+    const sock = getSocket();
+    const roomCode = snapshot?.roomCode;
+    const userId = user?.id;
+    if (!sock || !roomCode || !userId) return;
+
+    const mgr = new VoiceChatManager(sock, roomCode, userId, setVoiceState);
+    voiceRef.current = mgr;
+    void mgr.start();
+
+    const onVoiceKey = (e: KeyboardEvent) => {
+      if (e.code === 'KeyM') void mgr.toggleMic();
+      if (e.code === 'KeyN') mgr.toggleSpeaker();
+    };
+    window.addEventListener('keydown', onVoiceKey);
+
+    return () => {
+      window.removeEventListener('keydown', onVoiceKey);
+      mgr.destroy();
+      if (voiceRef.current === mgr) voiceRef.current = null;
+    };
+  }, [snapshot?.roomCode, user?.id]);
 
   useEffect(() => {
     setRoleBannerVisible(true);
@@ -99,6 +144,10 @@ export function GameplayArenaPage() {
           <tbody>
             {sortedHits.slice(0, 12).map((p, idx) => {
               const isMe = p.userId === user.id;
+              const peerSpeaking = isMe
+                ? voiceState.localSpeaking
+                : Boolean(voiceState.peerStates[p.userId]?.speaking);
+              const peerMuted = Boolean(voiceState.mutedPeerIds[p.userId]);
               return (
                 <tr
                   key={p.userId}
@@ -110,8 +159,27 @@ export function GameplayArenaPage() {
                         : 'bg-slate-950/30 text-slate-200'
                   }
                 >
-                  <td className="max-w-[84px] truncate border-r border-b border-white/15 px-2 py-1 sm:max-w-[116px]">
-                    {p.username}
+                  <td className="max-w-[96px] truncate border-r border-b border-white/15 px-2 py-1 sm:max-w-[128px]">
+                    <span className="inline-flex items-center gap-1">
+                      {peerSpeaking && (
+                        <span className="inline-block h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-emerald-400" />
+                      )}
+                      {!isMe && !p.isBot && (
+                        <button
+                          type="button"
+                          onClick={() => voiceRef.current?.togglePeerMute(p.userId)}
+                          className="pointer-events-auto text-slate-300 hover:text-white"
+                          title={peerMuted ? 'Unmute player' : 'Mute player'}
+                        >
+                          {peerMuted ? (
+                            <VolumeX className="h-3 w-3 text-rose-400" />
+                          ) : (
+                            <Volume2 className="h-3 w-3 text-cyan-300" />
+                          )}
+                        </button>
+                      )}
+                      <span className="truncate">{p.username}</span>
+                    </span>
                   </td>
                   <td className="border-r border-b border-white/15 px-2 py-1 text-center font-mono font-bold text-rose-300">
                     {p.freezes}
@@ -152,23 +220,109 @@ export function GameplayArenaPage() {
             </div>
           </div>
         </div>
+
+        {/* BGMI-Style Live Ping & Network Speed Pill */}
+        <div
+          className="glass-subcard flex items-center gap-2 rounded-full px-3 py-0.5 font-mono text-[10px] font-bold shadow-md sm:text-[11px]"
+          title="Live Ping & Network Throughput"
+        >
+          <span className="flex items-end gap-[2px]" aria-hidden="true">
+            {[6, 8, 10, 12].map((h, i) => {
+              const active =
+                netStats.quality === 'good'
+                  ? true
+                  : netStats.quality === 'fair'
+                    ? i < 3
+                    : i < 1;
+              const barColor =
+                netStats.quality === 'good'
+                  ? 'bg-emerald-400'
+                  : netStats.quality === 'fair'
+                    ? 'bg-amber-400'
+                    : 'bg-rose-500';
+              return (
+                <span
+                  key={h}
+                  style={{ height: `${h}px` }}
+                  className={`w-[3px] rounded-sm ${active ? barColor : 'bg-white/20'}`}
+                />
+              );
+            })}
+          </span>
+          <span
+            className={
+              netStats.quality === 'good'
+                ? 'text-emerald-300'
+                : netStats.quality === 'fair'
+                  ? 'text-amber-300'
+                  : 'text-rose-400'
+            }
+          >
+            {netStats.connected ? `${netStats.pingMs} ms` : 'OFFLINE'}
+          </span>
+          <span className="text-white/30">•</span>
+          <span className="text-cyan-200">{netStats.rxKBps.toFixed(1)} KB/s</span>
+          {netStats.downlinkMbps !== null && (
+            <>
+              <span className="hidden text-white/30 sm:inline">•</span>
+              <span className="hidden text-slate-200/80 sm:inline">{netStats.downlinkMbps} Mbps</span>
+            </>
+          )}
+        </div>
       </div>
 
-      {/* Top-Right Controls */}
-      <div className="pointer-events-auto absolute top-2 right-2 z-20 flex items-center gap-1.5 sm:top-3 sm:right-3 sm:gap-2">
-        <button
-          onClick={() => void toggleFullscreen()}
-          className="glass-btn rounded-xl p-2 text-white sm:p-2.5"
-          title="Toggle Fullscreen"
-        >
-          {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-        </button>
-        <button
-          onClick={() => setPauseOpen(true)}
-          className="glass-btn flex items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-bold text-white sm:gap-1.5 sm:px-3"
-        >
-          <Pause className="h-4 w-4" /> <span className="hidden sm:inline">Menu</span>
-        </button>
+      {/* Top-Right Controls: Voice (Mic + Speaker), Fullscreen & Menu */}
+      <div className="pointer-events-auto absolute top-2 right-2 z-20 flex flex-col items-end gap-1.5 sm:top-3 sm:right-3">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => void voiceRef.current?.toggleMic()}
+            className={`glass-btn flex items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-bold transition sm:px-3 ${
+              voiceState.micMuted
+                ? 'border-rose-400/40 text-rose-200'
+                : voiceState.localSpeaking
+                  ? 'border-emerald-300 bg-emerald-500/30 text-white shadow-[0_0_12px_rgba(16,185,129,0.5)]'
+                  : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-100'
+            }`}
+            title={voiceState.micMuted ? 'Unmute Mic (M)' : 'Mute Mic (M)'}
+          >
+            {voiceState.micMuted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+            <span className="hidden sm:inline">{voiceState.micMuted ? 'Mic Off' : 'Mic On'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => voiceRef.current?.toggleSpeaker()}
+            className={`glass-btn flex items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-bold transition sm:px-3 ${
+              voiceState.speakerEnabled
+                ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-100'
+                : 'border-amber-400/40 text-amber-200'
+            }`}
+            title={voiceState.speakerEnabled ? 'Speaker Off (N)' : 'Speaker On (N)'}
+          >
+            {voiceState.speakerEnabled ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            <span className="hidden sm:inline">
+              {voiceState.speakerEnabled ? 'Speaker' : 'Deafened'}
+            </span>
+          </button>
+          <button
+            onClick={() => void toggleFullscreen()}
+            className="glass-btn rounded-xl p-2 text-white sm:p-2.5"
+            title="Toggle Fullscreen"
+          >
+            {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+          </button>
+          <button
+            onClick={() => setPauseOpen(true)}
+            className="glass-btn flex items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-bold text-white sm:gap-1.5 sm:px-3"
+          >
+            <Pause className="h-4 w-4" /> <span className="hidden sm:inline">Menu</span>
+          </button>
+        </div>
+        {voiceState.micError && (
+          <div className="rounded-xl border border-rose-400/40 bg-rose-950/85 px-3 py-1 text-[11px] font-semibold text-rose-200 shadow-lg backdrop-blur">
+            {voiceState.micError}
+          </div>
+        )}
       </div>
 
       {/* Freeze / Rescue Notifications (hidden on small screens) */}

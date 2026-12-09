@@ -106,7 +106,25 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
 
   router.use(apiLimiter);
 
-  // CSRF bootstrap
+  // CSRF bootstrap & Voice ICE configuration
+  router.get('/voice/ice-servers', requireAuth, (_req, res: Response) => {
+    const iceServers: Array<{ urls: string | string[]; username?: string; credential?: string }> = [
+      { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+    ];
+    if (env.TURN_URLS) {
+      const urls = env.TURN_URLS.split(',')
+        .map((u) => u.trim())
+        .filter(Boolean);
+      if (urls.length > 0) {
+        iceServers.push({
+          urls,
+          ...(env.TURN_USERNAME ? { username: env.TURN_USERNAME } : {}),
+          ...(env.TURN_CREDENTIAL ? { credential: env.TURN_CREDENTIAL } : {}),
+        });
+      }
+    }
+    res.json({ iceServers });
+  });
 
   router.get('/auth/csrf', (req, res: Response) => {
     const existing = (req.cookies as Record<string, string> | undefined)?.[CSRF_COOKIE_NAME];

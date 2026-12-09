@@ -35,6 +35,9 @@ const envSchema = z
     MOVE_SPEED: z.coerce.number().positive().default(235),
     TICK_RATE: z.coerce.number().int().min(10).max(60).default(30),
     SNAPSHOT_RATE: z.coerce.number().int().min(10).max(30).default(20),
+    TURN_URLS: z.string().optional(),
+    TURN_USERNAME: z.string().optional(),
+    TURN_CREDENTIAL: z.string().optional(),
   })
   .superRefine((val, ctx) => {
     if (val.NODE_ENV === 'production') {

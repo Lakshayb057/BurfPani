@@ -59,7 +59,10 @@ export interface ClientToServerEvents {
   ) => void;
   'matchmaking:leave': () => void;
   'player:input': (payload: PlayerInputPayload) => void;
-  'player:heartbeat': (payload: { clientTime: number }) => void;
+  'player:heartbeat': (
+    payload: { clientTime: number },
+    ack?: (res: { serverTime: number }) => void,
+  ) => void;
   'player:reconnect': (
     payload: { roomCode: string },
     ack?: (
@@ -69,6 +72,15 @@ export interface ClientToServerEvents {
     ) => void,
   ) => void;
   'player:customize': (payload: Partial<MascotCustomization>) => void;
+  'voice:join': (
+    payload: { roomCode: string },
+    ack?: (res: { ok: true; peers: { userId: string; username: string }[] } | { ok: false; error: string }) => void,
+  ) => void;
+  'voice:leave': (payload: { roomCode: string }) => void;
+  'voice:offer': (payload: { targetUserId: string; sdp: unknown }) => void;
+  'voice:answer': (payload: { targetUserId: string; sdp: unknown }) => void;
+  'voice:ice': (payload: { targetUserId: string; candidate: unknown }) => void;
+  'voice:state': (payload: { muted: boolean; speaking: boolean }) => void;
 }
 
 export interface ServerToClientEvents {
@@ -128,4 +140,10 @@ export interface ServerToClientEvents {
     reason: 'timer_expired' | 'all_runners_frozen';
   }) => void;
   'game:results': (results: MatchResultsPayload) => void;
+  'voice:peer_joined': (payload: { userId: string; username: string }) => void;
+  'voice:peer_left': (payload: { userId: string }) => void;
+  'voice:offer': (payload: { fromUserId: string; sdp: unknown }) => void;
+  'voice:answer': (payload: { fromUserId: string; sdp: unknown }) => void;
+  'voice:ice': (payload: { fromUserId: string; candidate: unknown }) => void;
+  'voice:peer_state': (payload: { userId: string; muted: boolean; speaking: boolean }) => void;
 }
