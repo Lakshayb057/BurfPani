@@ -190,12 +190,28 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     );
 
     app.use((req, res, next) => {
-      if (req.method !== 'GET' || req.path.startsWith('/api') || req.path.startsWith('/socket.io')) {
+      if (
+        (req.method !== 'GET' && req.method !== 'HEAD') ||
+        req.path.startsWith('/api') ||
+        req.path.startsWith('/socket.io')
+      ) {
         next();
         return;
       }
       res.setHeader('Cache-Control', 'no-store');
+      if (req.method === 'HEAD') {
+        res.status(200).end();
+        return;
+      }
       res.sendFile(clientIndexHtml);
+    });
+  } else {
+    // Fallback root health response if client dist is not bundled
+    app.get('/', (_req, res) => {
+      res.status(200).json({ ok: true, service: 'barf-pani-server' });
+    });
+    app.head('/', (_req, res) => {
+      res.status(200).end();
     });
   }
 

@@ -85,8 +85,8 @@ describe('Movement & Collision Physics (SRS 7.3)', () => {
 });
 
 describe('Arena Maps Integrity (SRS 6.1 - 6.3)', () => {
-  it('provides all 8 standalone 3D arenas with valid non-overlapping spawns', () => {
-    expect(MAP_LIST).toHaveLength(8);
+  it('provides all 4 standalone 3D arenas with valid non-overlapping spawns', () => {
+    expect(MAP_LIST).toHaveLength(4);
     for (const map of MAP_LIST) {
       expect(map.chaserSpawns.length).toBeGreaterThanOrEqual(5);
       expect(map.runnerSpawns.length).toBeGreaterThanOrEqual(11);

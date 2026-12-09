@@ -707,13 +707,9 @@ export const MAPS: Record<MapId, MapDefinition> = {
 };
 
 export const MAP_LIST: MapDefinition[] = [
-  MAPS.city_street,
   MAPS.city_road_only,
-  MAPS.jungle_safari,
   MAPS.tropical_jungle,
-  MAPS.fun_park,
   MAPS.carnival_fun_park,
-  MAPS.ice_valley,
   MAPS.frozen_glacier,
 ];
 

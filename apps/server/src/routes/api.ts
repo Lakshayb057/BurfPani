@@ -96,12 +96,17 @@ export function createApiRouter(deps: ApiRouterDeps): Router {
     deps.enableRateLimit !== false,
   );
 
-  router.use(apiLimiter);
-
-  // Health & CSRF bootstrap
+  // Health check (exempt from rate limiting so UptimeRobot / Render probes never fail)
   router.get('/health', (_req, res) => {
     res.json({ ok: true, service: 'barf-pani-server', timestamp: new Date().toISOString() });
   });
+  router.head('/health', (_req, res) => {
+    res.status(200).end();
+  });
+
+  router.use(apiLimiter);
+
+  // CSRF bootstrap
 
   router.get('/auth/csrf', (req, res: Response) => {
     const existing = (req.cookies as Record<string, string> | undefined)?.[CSRF_COOKIE_NAME];

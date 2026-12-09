@@ -116,9 +116,9 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
       .expect(200);
     expect(custom.body.user.customization).toEqual({ barfColor: 'purple', paniColor: 'cyan' });
 
-    // Maps endpoint returns 8 standalone 3D ground themes
+    // Maps endpoint returns 4 standalone 3D ground themes
     const mapsRes = await request(serverApp.app).get('/api/maps').expect(200);
-    expect(mapsRes.body.maps).toHaveLength(8);
+    expect(mapsRes.body.maps).toHaveLength(4);
   });
 
   it('rejects unauthenticated socket connections and enforces room security (SRS 16.6)', async () => {
