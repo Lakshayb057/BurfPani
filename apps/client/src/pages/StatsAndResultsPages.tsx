@@ -213,7 +213,13 @@ export function MatchResultsScreen() {
   );
 }
 
-export function MatchHistoryScreen() {
+export function MatchHistoryScreen({
+  inline = false,
+  onBack,
+}: {
+  inline?: boolean;
+  onBack?: () => void;
+} = {}) {
   const { user, setScreen } = useGame();
   const [matches, setMatches] = useState<MatchHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -226,14 +232,13 @@ export function MatchHistoryScreen() {
       .finally(() => setLoading(false));
   }, []);
 
-  return (
-    <ArcadeBackdrop>
-      <div className="mx-auto max-w-4xl px-4 py-8">
-        <PageBackHeader
-          title="Match History"
-          subtitle="Your recent arenas, survival streaks, and freeze/rescue stats."
-          onBack={() => setScreen('menu')}
-        />
+  const content = (
+    <div className={inline ? 'w-full max-w-4xl' : 'mx-auto max-w-4xl px-4 py-8'}>
+      <PageBackHeader
+        title="Match History"
+        subtitle="Your recent arenas, survival streaks, and freeze/rescue stats."
+        onBack={() => (onBack ? onBack() : setScreen('menu'))}
+      />
 
         {user?.isGuest && (
           <div className="mb-4 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-200">
@@ -302,11 +307,18 @@ export function MatchHistoryScreen() {
           </div>
         )}
       </div>
-    </ArcadeBackdrop>
   );
+
+  return inline ? content : <ArcadeBackdrop>{content}</ArcadeBackdrop>;
 }
 
-export function LeaderboardScreen() {
+export function LeaderboardScreen({
+  inline = false,
+  onBack,
+}: {
+  inline?: boolean;
+  onBack?: () => void;
+} = {}) {
   const { setScreen } = useGame();
   const [entries, setEntries] = useState<GlobalLeaderboardEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -321,19 +333,18 @@ export function LeaderboardScreen() {
 
   const top3 = entries.slice(0, 3);
 
-  return (
-    <ArcadeBackdrop>
-      <div className="mx-auto max-w-5xl px-4 py-8">
-        <PageBackHeader
-          title="Global Leaderboard"
-          subtitle="Top registered BARF-PANI competitors worldwide"
-          onBack={() => setScreen('menu')}
-          rightSlot={
-            <div className="flex items-center gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-2 text-xs font-bold text-amber-300">
-              <Trophy className="h-4 w-4" /> Ranked by Total Score
-            </div>
-          }
-        />
+  const content = (
+    <div className={inline ? 'w-full max-w-5xl' : 'mx-auto max-w-5xl px-4 py-8'}>
+      <PageBackHeader
+        title="Global Leaderboard"
+        subtitle="Top registered BARF-PANI competitors worldwide"
+        onBack={() => (onBack ? onBack() : setScreen('menu'))}
+        rightSlot={
+          <div className="flex items-center gap-2 rounded-2xl border border-amber-400/30 bg-amber-500/10 px-4 py-2 text-xs font-bold text-amber-300">
+            <Trophy className="h-4 w-4" /> Ranked by Total Score
+          </div>
+        }
+      />
 
         {loading ? (
           <div className="arcade-card rounded-3xl p-10 text-center text-sm text-slate-400">
@@ -422,6 +433,7 @@ export function LeaderboardScreen() {
           </div>
         )}
       </div>
-    </ArcadeBackdrop>
   );
+
+  return inline ? content : <ArcadeBackdrop>{content}</ArcadeBackdrop>;
 }

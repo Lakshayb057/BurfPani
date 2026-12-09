@@ -2,8 +2,7 @@ import { useState } from 'react';
 import {
   PlusSquare,
   LogIn,
-  Palette,
-  User,
+  Home,
   History,
   Trophy,
   Settings,
@@ -16,24 +15,40 @@ import { SettingsModal } from '../components/SettingsModal';
 import { useGame } from '../context/GameContext';
 import { GuestHubScreen } from './GuestHubScreen';
 import { CreateRoomPanel, JoinRoomPanel } from './RoomAndLobbyPages';
+import { CharacterCustomizationScreen, ProfileScreen } from './CustomizationAndProfilePages';
+import { LeaderboardScreen, MatchHistoryScreen } from './StatsAndResultsPages';
+
+type MenuPanelId =
+  | 'home'
+  | 'create-room'
+  | 'join-room'
+  | 'customize'
+  | 'profile'
+  | 'history'
+  | 'leaderboard'
+  | 'settings';
 
 export function MainMenuScreen() {
   const { user, setScreen, logout } = useGame();
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [activePanel, setActivePanel] = useState<'home' | 'create-room' | 'join-room'>('home');
-  const [showcasePose, setShowcasePose] = useState<'action' | 'frozen' | 'victory'>('action');
+  const [activePanel, setActivePanel] = useState<MenuPanelId>('home');
 
   if (!user) return null;
   if (user.isGuest) return <GuestHubScreen />;
 
   return (
     <ArcadeBackdrop>
-      <div className="flex min-h-screen flex-col lg:flex-row">
-        {/* Full-Height Left Sidebar (Flush to Top, Left, and Bottom Edges) */}
-        <aside className="arcade-card flex w-full shrink-0 flex-col justify-between gap-3 rounded-none border-y-0 border-l-0 border-r border-white/20 p-4 lg:w-72">
+      <div className="flex min-h-screen flex-col lg:h-[100svh] lg:flex-row lg:overflow-hidden">
+        {/* Full-Height Fixed Left Sidebar (Flush to Top, Left, and Bottom Edges) */}
+        <aside className="arcade-card flex w-full shrink-0 flex-col justify-between gap-3 rounded-none border-y-0 border-l-0 border-r border-white/20 p-4 lg:h-full lg:w-72 lg:overflow-y-auto">
           <div className="flex flex-col gap-2.5">
-            {/* User Profile Card at Top of Sidebar */}
-            <div className="glass-subcard mb-1 flex items-center gap-3 rounded-2xl px-3.5 py-2.5">
+            {/* Clickable User Profile Card at Top of Sidebar */}
+            <button
+              type="button"
+              onClick={() => setActivePanel('profile')}
+              className={`glass-subcard mb-1 flex w-full items-center gap-3 rounded-2xl px-3.5 py-2.5 text-left transition hover:border-cyan-300/60 ${
+                activePanel === 'profile' ? 'border-cyan-300/70 bg-white/15' : ''
+              }`}
+            >
               <MascotPreview
                 mascot="pani"
                 color={user.customization.paniColor}
@@ -47,102 +62,101 @@ export function MainMenuScreen() {
                   {`${user.statistics.totalScore} pts • ${user.statistics.matchesWon} wins`}
                 </div>
               </div>
-            </div>
-
-            <button
-              onClick={() => setScreen('customize')}
-              className="glass-subcard group flex items-center gap-3 rounded-2xl p-3.5 text-left transition hover:border-purple-400/60"
-            >
-              <div className="rounded-xl bg-purple-500/20 p-2.5 text-purple-300 ring-1 ring-purple-400/30 transition group-hover:scale-105">
-                <Palette className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="text-sm font-extrabold text-white">Customize Character</div>
-                <div className="text-[11px] text-slate-200/75">Style both BARF &amp; PANI mascots</div>
-              </div>
             </button>
 
             <button
-              onClick={() => setScreen('profile')}
-              className="glass-subcard group flex items-center gap-3 rounded-2xl p-3.5 text-left transition hover:border-indigo-400/60"
+              onClick={() => setActivePanel('home')}
+              className={`group flex items-center gap-3 rounded-2xl p-3 text-left transition ${
+                activePanel === 'home' ? 'bg-white/15' : 'hover:bg-white/10'
+              }`}
             >
-              <div className="rounded-xl bg-indigo-500/20 p-2.5 text-indigo-300 ring-1 ring-indigo-400/30 transition group-hover:scale-105">
-                <User className="h-5 w-5" />
+              <div className="rounded-xl bg-cyan-500/20 p-2.5 text-cyan-300 ring-1 ring-cyan-400/30 transition group-hover:scale-105">
+                <Home className="h-5 w-5" />
               </div>
-              <div>
-                <div className="text-sm font-extrabold text-white">Profile</div>
-                <div className="text-[11px] text-slate-200/75">Account &amp; personal milestones</div>
-              </div>
+              <div className="text-sm font-extrabold text-white">Home</div>
             </button>
 
             <button
-              onClick={() => setScreen('history')}
-              className="glass-subcard group flex items-center gap-3 rounded-2xl p-3.5 text-left transition hover:border-pink-400/60"
+              onClick={() => setActivePanel('history')}
+              className={`group flex items-center gap-3 rounded-2xl p-3 text-left transition ${
+                activePanel === 'history' ? 'bg-white/15' : 'hover:bg-white/10'
+              }`}
             >
               <div className="rounded-xl bg-pink-500/20 p-2.5 text-pink-300 ring-1 ring-pink-400/30 transition group-hover:scale-105">
                 <History className="h-5 w-5" />
               </div>
-              <div>
-                <div className="text-sm font-extrabold text-white">Statistics &amp; History</div>
-                <div className="text-[11px] text-slate-200/75">Past matches &amp; survival records</div>
-              </div>
+              <div className="text-sm font-extrabold text-white">Statistics &amp; History</div>
             </button>
 
             <button
-              onClick={() => setScreen('leaderboard')}
-              className="glass-subcard group flex items-center gap-3 rounded-2xl p-3.5 text-left transition hover:border-yellow-400/60"
+              onClick={() => setActivePanel('leaderboard')}
+              className={`group flex items-center gap-3 rounded-2xl p-3 text-left transition ${
+                activePanel === 'leaderboard' ? 'bg-white/15' : 'hover:bg-white/10'
+              }`}
             >
               <div className="rounded-xl bg-yellow-500/20 p-2.5 text-yellow-300 ring-1 ring-yellow-400/30 transition group-hover:scale-105">
                 <Trophy className="h-5 w-5" />
               </div>
-              <div>
-                <div className="text-sm font-extrabold text-white">Leaderboard</div>
-                <div className="text-[11px] text-slate-200/75">Top global scorers &amp; chasers</div>
-              </div>
+              <div className="text-sm font-extrabold text-white">Leaderboard</div>
             </button>
           </div>
 
-          <button
-            onClick={() => setSettingsOpen(true)}
-            className="glass-subcard group flex items-center gap-3 rounded-2xl p-3.5 text-left transition hover:border-slate-400/60"
-          >
-            <div className="rounded-xl bg-slate-700/50 p-2.5 text-slate-200 ring-1 ring-white/15 transition group-hover:scale-105">
-              <Settings className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="text-sm font-extrabold text-white">Settings</div>
-              <div className="text-[11px] text-slate-200/75">Audio sliders &amp; controls</div>
-            </div>
-          </button>
-        </aside>
-
-        {/* Right Area: Top Action Bar + Main Play Cards + Right Mascot Sidebar */}
-        <div className="flex flex-1 flex-col">
-          <header className="arcade-card flex shrink-0 flex-wrap items-center justify-end gap-3 rounded-none border-x-0 border-t-0 border-b border-white/20 px-5 py-3">
+          <div className="flex flex-col gap-2">
             {(user.role === 'superadmin' || user.role === 'admin') && (
               <button
                 onClick={() => setScreen('admin')}
-                className="flex items-center gap-1.5 rounded-xl border border-amber-400/50 bg-amber-400/20 px-3 py-2 text-xs font-black text-amber-200 shadow-lg shadow-amber-500/10 transition hover:bg-amber-400/30"
+                className="flex items-center gap-3 rounded-2xl p-3 text-left text-amber-200 transition hover:bg-amber-400/15"
               >
-                <Crown className="h-4 w-4 text-amber-300" />
-                Command Center
+                <div className="rounded-xl bg-amber-400/20 p-2.5 text-amber-300 ring-1 ring-amber-400/30">
+                  <Crown className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="text-sm font-extrabold text-amber-200">Command Center</div>
+                  <div className="text-[11px] text-amber-200/70">Admin controls &amp; logs</div>
+                </div>
               </button>
             )}
+
+            <button
+              onClick={() => setActivePanel('settings')}
+              className={`group flex items-center gap-3 rounded-2xl p-3 text-left transition ${
+                activePanel === 'settings' ? 'bg-white/15' : 'hover:bg-white/10'
+              }`}
+            >
+              <div className="rounded-xl bg-slate-700/50 p-2.5 text-slate-200 ring-1 ring-white/15 transition group-hover:scale-105">
+                <Settings className="h-5 w-5" />
+              </div>
+              <div className="text-sm font-extrabold text-white">Settings</div>
+            </button>
+
             <button
               onClick={() => void logout()}
-              className="glass-btn rounded-xl p-2.5 text-slate-200 transition hover:border-rose-400/50 hover:bg-rose-500/20 hover:text-rose-100"
-              title="Logout"
+              className="flex items-center justify-center gap-2 rounded-2xl border border-rose-400/35 bg-rose-500/15 px-4 py-2.5 text-sm font-black text-rose-100 transition hover:bg-rose-500/25"
             >
               <LogOut className="h-4 w-4" />
+              Logout
             </button>
-          </header>
+          </div>
+        </aside>
 
-          <div className="flex flex-1 flex-col lg:flex-row">
-            <main className="flex flex-1 items-center justify-center p-6">
+        {/* Main Play Cards + Right Mascot Sidebar (No Top Bar, Internal Scroll Only) */}
+        <div className="flex min-h-0 flex-1 flex-col lg:h-full lg:flex-row lg:overflow-hidden">
+            <main className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto p-6">
+              <div className="my-auto flex w-full justify-center">
               {activePanel === 'create-room' ? (
                 <CreateRoomPanel onBack={() => setActivePanel('home')} />
               ) : activePanel === 'join-room' ? (
                 <JoinRoomPanel onBack={() => setActivePanel('home')} />
+              ) : activePanel === 'customize' ? (
+                <CharacterCustomizationScreen inline onBack={() => setActivePanel('home')} />
+              ) : activePanel === 'profile' ? (
+                <ProfileScreen inline onBack={() => setActivePanel('home')} />
+              ) : activePanel === 'history' ? (
+                <MatchHistoryScreen inline onBack={() => setActivePanel('home')} />
+              ) : activePanel === 'leaderboard' ? (
+                <LeaderboardScreen inline onBack={() => setActivePanel('home')} />
+              ) : activePanel === 'settings' ? (
+                <SettingsModal open inline onClose={() => setActivePanel('home')} />
               ) : (
                 <div className="w-full max-w-2xl">
                   <div className="grid gap-5 sm:grid-cols-2">
@@ -188,87 +202,56 @@ export function MainMenuScreen() {
                   </div>
                 </div>
               )}
+              </div>
             </main>
 
-            {/* Right Sidebar: Interactive Squad Showcase (Hidden when Create/Join Room is active) */}
+            {/* Right Mascot Buttons Only (Flush to Right Edge, Slide in from Right) */}
             {activePanel === 'home' && (
-              <aside className="arcade-card flex w-full shrink-0 flex-col justify-between rounded-none border-y-0 border-r-0 border-l border-white/20 p-5 lg:w-80">
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-100">
-                      Your Arena Mascots
-                    </h3>
-                    <div className="glass-subcard flex gap-1 rounded-lg p-1 text-[10px] font-bold">
-                      {(['action', 'frozen', 'victory'] as const).map((pose) => (
-                        <button
-                          key={pose}
-                          onClick={() => setShowcasePose(pose)}
-                          className={`rounded-md px-2 py-0.5 capitalize ${
-                            showcasePose === pose
-                              ? 'bg-cyan-400 text-slate-950'
-                              : 'text-slate-200 hover:text-white'
-                          }`}
-                        >
-                          {pose}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Top & Bottom Stacked, Left & Right Aligned Mascots */}
-                <div className="my-4 flex flex-col gap-3">
-                  <div className="glass-subcard flex items-center justify-between gap-3 rounded-2xl border-rose-300/30 bg-gradient-to-r from-rose-500/20 to-slate-900/25 px-4 py-3">
-                    <MascotPreview
-                      mascot="barf"
-                      color={user.customization.barfColor}
-                      state={showcasePose === 'victory' ? 'victory' : 'chasing'}
-                      size={92}
-                    />
-                    <div className="text-right">
-                      <div className="text-sm font-black text-rose-200">❄ BARF</div>
-                      <div className="text-xs capitalize text-slate-200/80">
-                        {user.customization.barfColor}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="glass-subcard flex items-center justify-between gap-3 rounded-2xl border-cyan-300/30 bg-gradient-to-l from-cyan-500/20 to-slate-900/25 px-4 py-3">
-                    <div className="text-left">
-                      <div className="text-sm font-black text-cyan-200">💧 PANI</div>
-                      <div className="text-xs capitalize text-slate-200/80">
-                        {user.customization.paniColor}
-                      </div>
-                    </div>
-                    <MascotPreview
-                      mascot="pani"
-                      color={user.customization.paniColor}
-                      state={
-                        showcasePose === 'frozen'
-                          ? 'frozen'
-                          : showcasePose === 'victory'
-                            ? 'victory'
-                            : 'running'
-                      }
-                      size={92}
-                      facing="left"
-                    />
-                  </div>
-                </div>
+              <aside className="flex w-full shrink-0 flex-col justify-center gap-4 overflow-hidden py-4 pr-0 pl-4 lg:h-full lg:w-64">
+                <button
+                  type="button"
+                  onClick={() => setActivePanel('customize')}
+                  className="glass-subcard animate-mascot-right flex w-full cursor-pointer flex-col items-center justify-center rounded-l-2xl rounded-r-none border-r-0 border-rose-300/30 bg-gradient-to-b from-rose-500/20 to-slate-900/25 p-4 text-center"
+                  title="Customize Character"
+                >
+                  <MascotPreview
+                    mascot="barf"
+                    color={user.customization.barfColor}
+                    state="chasing"
+                    size={136}
+                  />
+                  <span className="mt-1.5 text-sm font-black text-rose-200">
+                    ❄ BARF
+                  </span>
+                  <span className="text-[11px] capitalize text-slate-200/80">
+                    {user.customization.barfColor}
+                  </span>
+                </button>
 
                 <button
-                  onClick={() => setScreen('customize')}
-                  className="glass-btn w-full rounded-xl bg-gradient-to-r from-purple-500/25 to-cyan-500/25 py-2.5 text-xs font-black text-white transition"
+                  type="button"
+                  onClick={() => setActivePanel('customize')}
+                  className="glass-subcard animate-mascot-right-delay flex w-full cursor-pointer flex-col items-center justify-center rounded-l-2xl rounded-r-none border-r-0 border-cyan-300/30 bg-gradient-to-b from-cyan-500/20 to-slate-900/25 p-4 text-center"
+                  title="Customize Character"
                 >
-                  Customize Mascot Colors
+                  <MascotPreview
+                    mascot="pani"
+                    color={user.customization.paniColor}
+                    state="running"
+                    size={136}
+                    facing="left"
+                  />
+                  <span className="mt-1.5 text-sm font-black text-cyan-200">
+                    💧 PANI
+                  </span>
+                  <span className="text-[11px] capitalize text-slate-200/80">
+                    {user.customization.paniColor}
+                  </span>
                 </button>
               </aside>
             )}
-          </div>
         </div>
       </div>
-
-      <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </ArcadeBackdrop>
   );
 }

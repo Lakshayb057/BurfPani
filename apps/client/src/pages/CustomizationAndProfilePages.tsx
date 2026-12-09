@@ -13,7 +13,13 @@ import { apiClient } from '../services/apiClient';
 
 const COLOR_LIST = Object.values(MASCOT_COLORS);
 
-export function CharacterCustomizationScreen() {
+export function CharacterCustomizationScreen({
+  inline = false,
+  onBack,
+}: {
+  inline?: boolean;
+  onBack?: () => void;
+} = {}) {
   const { user, updateCustomization, setScreen } = useGame();
   const [barfAnim, setBarfAnim] = useState<MascotAnimationState>('chasing');
   const [paniAnim, setPaniAnim] = useState<MascotAnimationState>('running');
@@ -30,24 +36,23 @@ export function CharacterCustomizationScreen() {
     }
   };
 
-  return (
-    <ArcadeBackdrop>
-      <div className="mx-auto max-w-5xl px-4 py-8">
-        <PageBackHeader
-          title="Mascot Dressing Studio"
-          subtitle="Pick independent colors for both BARF and PANI mascots."
-          onBack={() => setScreen('menu')}
-          rightSlot={
-            <div className="flex items-center gap-2">
-              {saving && (
-                <span className="rounded-full bg-cyan-500/20 px-3 py-1 text-xs font-bold text-cyan-300">
-                  Saving...
-                </span>
-              )}
-              <FairPlayBadge />
-            </div>
-          }
-        />
+  const content = (
+    <div className={inline ? 'w-full max-w-5xl' : 'mx-auto max-w-5xl px-4 py-8'}>
+      <PageBackHeader
+        title="Mascot Dressing Studio"
+        subtitle="Pick independent colors for both BARF and PANI mascots."
+        onBack={() => (onBack ? onBack() : setScreen('menu'))}
+        rightSlot={
+          <div className="flex items-center gap-2">
+            {saving && (
+              <span className="rounded-full bg-cyan-500/20 px-3 py-1 text-xs font-bold text-cyan-300">
+                Saving...
+              </span>
+            )}
+            <FairPlayBadge />
+          </div>
+        }
+      />
 
         <div className="grid gap-6 md:grid-cols-2">
           {/* BARF Dressing Stage */}
@@ -175,11 +180,18 @@ export function CharacterCustomizationScreen() {
           </div>
         </div>
       </div>
-    </ArcadeBackdrop>
   );
+
+  return inline ? content : <ArcadeBackdrop>{content}</ArcadeBackdrop>;
 }
 
-export function ProfileScreen() {
+export function ProfileScreen({
+  inline = false,
+  onBack,
+}: {
+  inline?: boolean;
+  onBack?: () => void;
+} = {}) {
   const { user, refreshProfile, setScreen, changePassword } = useGame();
   const [username, setUsername] = useState(user?.username ?? '');
   const [msg, setMsg] = useState<string | null>(null);
@@ -241,14 +253,13 @@ export function ProfileScreen() {
     { label: 'MVP Chaser Awards', value: user.statistics.mvpCount, icon: Award, color: 'text-yellow-300' },
   ];
 
-  return (
-    <ArcadeBackdrop>
-      <div className="mx-auto max-w-4xl px-4 py-8">
-        <PageBackHeader
-          title="Player Profile"
-          subtitle="Your BARF-PANI career statistics and mascot identity"
-          onBack={() => setScreen('menu')}
-        />
+  const content = (
+    <div className={inline ? 'w-full max-w-4xl' : 'mx-auto max-w-4xl px-4 py-8'}>
+      <PageBackHeader
+        title="Player Profile"
+        subtitle="Your BARF-PANI career statistics and mascot identity"
+        onBack={() => (onBack ? onBack() : setScreen('menu'))}
+      />
 
         <div className="arcade-card rounded-3xl p-6 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/15 pb-6">
@@ -371,6 +382,7 @@ export function ProfileScreen() {
           )}
         </div>
       </div>
-    </ArcadeBackdrop>
   );
+
+  return inline ? content : <ArcadeBackdrop>{content}</ArcadeBackdrop>;
 }

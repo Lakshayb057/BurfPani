@@ -7,20 +7,26 @@ interface SettingsModalProps {
   onClose: () => void;
   inMatch?: boolean;
   onLeaveMatch?: () => void;
+  inline?: boolean;
 }
 
-export function SettingsModal({ open, onClose, inMatch = false, onLeaveMatch }: SettingsModalProps) {
+export function SettingsModal({
+  open,
+  onClose,
+  inMatch = false,
+  onLeaveMatch,
+  inline = false,
+}: SettingsModalProps) {
   const [audio, setAudio] = useState(() => audioManager.getSettings());
 
-  if (!open) return null;
+  if (!open && !inline) return null;
 
   const updateAudio = (patch: Partial<typeof audio>) => {
     setAudio(audioManager.updateSettings(patch));
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-md">
-      <div className="glass-modal w-full max-w-md rounded-3xl p-6">
+  const card = (
+    <div className="glass-modal w-full max-w-md rounded-3xl p-6">
         <div className="mb-5 flex items-center justify-between">
           <h2 className="text-xl font-bold text-white">
             {inMatch ? 'Match Paused & Settings' : 'Game Settings'}
@@ -117,7 +123,7 @@ export function SettingsModal({ open, onClose, inMatch = false, onLeaveMatch }: 
               onClick={onClose}
               className="flex-1 rounded-xl bg-cyan-500 px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-cyan-400"
             >
-              Resume
+              {inMatch ? 'Resume' : 'Back to Home'}
             </button>
             {inMatch && onLeaveMatch && (
               <button
@@ -131,6 +137,15 @@ export function SettingsModal({ open, onClose, inMatch = false, onLeaveMatch }: 
           </div>
         </div>
       </div>
+  );
+
+  if (inline) {
+    return <div className="flex w-full justify-center">{card}</div>;
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-md">
+      {card}
     </div>
   );
 }
