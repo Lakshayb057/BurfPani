@@ -82,6 +82,22 @@ export function SettingsModal({ open, onClose, inMatch = false, onLeaveMatch }: 
                 className="w-full accent-cyan-400"
               />
             </label>
+
+            <label className="mt-3 block space-y-1">
+              <div className="flex justify-between text-xs text-slate-200/80">
+                <span>Touch Controls Opacity</span>
+                <span>{Math.round(audio.controlsOpacity * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0.2}
+                max={1}
+                step={0.05}
+                value={audio.controlsOpacity}
+                onChange={(e) => updateAudio({ controlsOpacity: Number(e.target.value) })}
+                className="w-full accent-cyan-400"
+              />
+            </label>
           </div>
 
           <div className="glass-subcard rounded-2xl p-4 text-xs text-slate-200">

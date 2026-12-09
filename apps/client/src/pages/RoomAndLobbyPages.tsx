@@ -104,8 +104,8 @@ export function PublicMatchmakingScreen() {
   );
 }
 
-export function CreatePrivateRoomScreen() {
-  const { user, setScreen, createRoom } = useGame();
+export function CreateRoomPanel({ onBack }: { onBack: () => void }) {
+  const { user, createRoom } = useGame();
   const [visibility, setVisibility] = useState<RoomVisibility>('private');
   const [mapId, setMapId] = useState<MapId | 'random'>('random');
   const [duration, setDuration] = useState<number>(GAME_CONFIG_DEFAULTS.MATCH_DURATION_SEC);
@@ -132,141 +132,137 @@ export function CreatePrivateRoomScreen() {
   };
 
   return (
-    <ArcadeBackdrop>
-      <div className="mx-auto max-w-2xl px-4 py-8">
-        <PageBackHeader
-          title="Create Private Room"
-          subtitle="Generate a unique Room ID & customize ground theme, duration, and capacity."
-          onBack={() => setScreen('menu')}
-        />
+    <div className="w-full max-w-3xl">
+      <PageBackHeader
+        title="Create Private Room"
+        subtitle="Generate a unique Room ID & customize ground theme, duration, and capacity."
+        onBack={onBack}
+      />
 
-        <form onSubmit={(e) => void submit(e)} className="arcade-card space-y-6 rounded-3xl p-6 sm:p-8">
-          {user?.isGuest ? (
-            <div>
-              <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-300">
-                Room Visibility
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                {(['private', 'public'] as RoomVisibility[]).map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    onClick={() => setVisibility(v)}
-                    className={`rounded-2xl border py-3 text-sm font-black capitalize backdrop-blur-md transition ${
-                      visibility === v
-                        ? 'border-cyan-300 bg-cyan-400/25 text-white shadow-[0_0_20px_rgba(34,211,238,0.18)]'
-                        : 'glass-subcard text-slate-200/80 hover:border-white/40 hover:text-white'
-                    }`}
-                  >
-                    {v === 'private' ? '🔒 Private (Room Code)' : '🌐 Public (Open Lobby)'}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
-            <div className="glass-subcard rounded-2xl border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-xs font-semibold text-emerald-200">
-              🔒 Private Room-ID Lobby • Share your generated 6-character Room ID to invite friends.
-            </div>
-          )}
-
+      <form onSubmit={(e) => void submit(e)} className="arcade-card space-y-5 rounded-3xl p-6 sm:p-7">
+        {user?.isGuest && (
           <div>
-            <div className="mb-2 flex items-center justify-between">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-100">
-                Ground Theme
-              </label>
-              <button
-                type="button"
-                onClick={() => setMapModalOpen(true)}
-                className="text-xs font-bold text-cyan-300 hover:underline"
-              >
-                Preview All Grounds
-              </button>
+            <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-300">
+              Room Visibility
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              {(['private', 'public'] as RoomVisibility[]).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setVisibility(v)}
+                  className={`rounded-2xl border py-3 text-sm font-black capitalize backdrop-blur-md transition ${
+                    visibility === v
+                      ? 'border-cyan-300 bg-cyan-400/25 text-white shadow-[0_0_20px_rgba(34,211,238,0.18)]'
+                      : 'glass-subcard text-slate-200/80 hover:border-white/40 hover:text-white'
+                  }`}
+                >
+                  {v === 'private' ? '🔒 Private (Room Code)' : '🌐 Public (Open Lobby)'}
+                </button>
+              ))}
             </div>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          </div>
+        )}
+
+        <div>
+          <div className="mb-2 flex items-center justify-between">
+            <label className="text-xs font-bold uppercase tracking-wider text-slate-100">
+              Ground Theme
+            </label>
+            <button
+              type="button"
+              onClick={() => setMapModalOpen(true)}
+              className="text-xs font-bold text-cyan-300 hover:underline"
+            >
+              Preview All Grounds
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+            <button
+              type="button"
+              onClick={() => setMapId('random')}
+              className={`flex flex-col rounded-2xl border p-2.5 text-left text-xs font-bold backdrop-blur-md transition ${
+                mapId === 'random'
+                  ? 'border-cyan-300 bg-cyan-400/25 text-white shadow-[0_0_18px_rgba(34,211,238,0.18)]'
+                  : 'glass-subcard text-slate-100 hover:border-white/40'
+              }`}
+            >
+              <div className="glass-subcard mb-2 flex h-16 w-full items-center justify-center rounded-lg border-dashed border-cyan-300/45">
+                <Shuffle className="h-6 w-6 text-cyan-300" />
+              </div>
+              <div>Random Ground</div>
+              <div className="mt-0.5 text-[10px] font-normal text-slate-200/75">
+                Any of {MAP_LIST.length} arenas
+              </div>
+            </button>
+            {MAP_LIST.map((m) => (
               <button
+                key={m.id}
                 type="button"
-                onClick={() => setMapId('random')}
+                onClick={() => setMapId(m.id)}
                 className={`flex flex-col rounded-2xl border p-2.5 text-left text-xs font-bold backdrop-blur-md transition ${
-                  mapId === 'random'
+                  mapId === m.id
                     ? 'border-cyan-300 bg-cyan-400/25 text-white shadow-[0_0_18px_rgba(34,211,238,0.18)]'
                     : 'glass-subcard text-slate-100 hover:border-white/40'
                 }`}
               >
-                <div className="glass-subcard mb-2 flex h-16 w-full items-center justify-center rounded-lg border-dashed border-cyan-300/45">
-                  <Shuffle className="h-6 w-6 text-cyan-300" />
+                <GroundThumbnail map={m} className="mb-2 h-16 w-full" />
+                <div className="truncate">{m.name}</div>
+                <div className="mt-0.5 text-[10px] font-normal text-slate-200/75">
+                  {m.theme.ambientLabel}
                 </div>
-                <div>Random Ground</div>
-                <div className="mt-0.5 text-[10px] font-normal text-slate-200/75">Any of 5 arenas</div>
               </button>
-              {MAP_LIST.map((m) => (
+            ))}
+          </div>
+        </div>
+
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div>
+            <label className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-100">
+              <Clock className="h-3.5 w-3.5 text-amber-300" /> Match Duration
+            </label>
+            <div className="grid grid-cols-4 gap-2">
+              {GAME_CONFIG_DEFAULTS.MATCH_DURATION_OPTIONS.map((sec) => (
                 <button
-                  key={m.id}
+                  key={sec}
                   type="button"
-                  onClick={() => setMapId(m.id)}
-                  className={`flex flex-col rounded-2xl border p-2.5 text-left text-xs font-bold backdrop-blur-md transition ${
-                    mapId === m.id
-                      ? 'border-cyan-300 bg-cyan-400/25 text-white shadow-[0_0_18px_rgba(34,211,238,0.18)]'
-                      : 'glass-subcard text-slate-100 hover:border-white/40'
+                  onClick={() => setDuration(sec)}
+                  className={`rounded-xl border py-2 text-xs font-black backdrop-blur-md transition ${
+                    duration === sec
+                      ? 'border-cyan-300 bg-cyan-400/25 text-white'
+                      : 'glass-subcard text-slate-200/80 hover:text-white'
                   }`}
                 >
-                  <GroundThumbnail map={m} className="mb-2 h-16 w-full" />
-                  <div className="truncate">{m.name}</div>
-                  <div className="mt-0.5 text-[10px] font-normal text-slate-200/75">
-                    {m.theme.ambientLabel}
-                  </div>
+                  {sec / 60}m
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="grid gap-5 sm:grid-cols-2">
-            <div>
-              <label className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-100">
-                <Clock className="h-3.5 w-3.5 text-amber-300" /> Match Duration
-              </label>
-              <div className="grid grid-cols-4 gap-2">
-                {GAME_CONFIG_DEFAULTS.MATCH_DURATION_OPTIONS.map((sec) => (
-                  <button
-                    key={sec}
-                    type="button"
-                    onClick={() => setDuration(sec)}
-                    className={`rounded-xl border py-2 text-xs font-black backdrop-blur-md transition ${
-                      duration === sec
-                        ? 'border-cyan-300 bg-cyan-400/25 text-white'
-                        : 'glass-subcard text-slate-200/80 hover:text-white'
-                    }`}
-                  >
-                    {sec / 60}m
-                  </button>
-                ))}
-              </div>
+          <div>
+            <div className="mb-2 flex justify-between text-xs font-bold uppercase tracking-wider text-slate-300">
+              <span>Max Players</span>
+              <span className="text-cyan-300">{maxPlayers}</span>
             </div>
-
-            <div>
-              <div className="mb-2 flex justify-between text-xs font-bold uppercase tracking-wider text-slate-300">
-                <span>Max Players</span>
-                <span className="text-cyan-300">{maxPlayers}</span>
-              </div>
-              <input
-                type="range"
-                min={GAME_CONFIG_DEFAULTS.MIN_PLAYERS}
-                max={GAME_CONFIG_DEFAULTS.MAX_PLAYERS}
-                value={maxPlayers}
-                onChange={(e) => setMaxPlayers(Number(e.target.value))}
-                className="mt-2 w-full accent-cyan-400"
-              />
-            </div>
+            <input
+              type="range"
+              min={GAME_CONFIG_DEFAULTS.MIN_PLAYERS}
+              max={GAME_CONFIG_DEFAULTS.MAX_PLAYERS}
+              value={maxPlayers}
+              onChange={(e) => setMaxPlayers(Number(e.target.value))}
+              className="mt-2 w-full accent-cyan-400"
+            />
           </div>
+        </div>
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-2xl bg-gradient-to-r from-cyan-400 to-sky-500 py-3.5 text-sm font-black text-slate-950 shadow-xl shadow-cyan-500/25 hover:brightness-110 disabled:opacity-50"
-          >
-            {busy ? 'Creating Room...' : 'Create Room Lobby'}
-          </button>
-        </form>
-      </div>
+        <button
+          type="submit"
+          disabled={busy}
+          className="w-full rounded-2xl bg-gradient-to-r from-cyan-400 to-sky-500 py-3.5 text-sm font-black text-slate-950 shadow-xl shadow-cyan-500/25 hover:brightness-110 disabled:opacity-50"
+        >
+          {busy ? 'Creating Room...' : 'Create Room Lobby'}
+        </button>
+      </form>
 
       <MapSelectionModal
         open={mapModalOpen}
@@ -274,12 +270,23 @@ export function CreatePrivateRoomScreen() {
         onSelect={setMapId}
         onClose={() => setMapModalOpen(false)}
       />
+    </div>
+  );
+}
+
+export function CreatePrivateRoomScreen() {
+  const { setScreen } = useGame();
+  return (
+    <ArcadeBackdrop>
+      <div className="mx-auto flex max-w-3xl justify-center px-4 py-8">
+        <CreateRoomPanel onBack={() => setScreen('menu')} />
+      </div>
     </ArcadeBackdrop>
   );
 }
 
-export function JoinPrivateRoomScreen() {
-  const { setScreen, joinRoom, pendingRoomCode, clearPendingRoomCode } = useGame();
+export function JoinRoomPanel({ onBack }: { onBack: () => void }) {
+  const { joinRoom, pendingRoomCode, clearPendingRoomCode } = useGame();
   const [code, setCode] = useState(pendingRoomCode ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -305,40 +312,47 @@ export function JoinPrivateRoomScreen() {
   };
 
   return (
+    <div className="arcade-card w-full max-w-md rounded-3xl p-6 sm:p-8">
+      <PageBackHeader
+        title="Join Private Room"
+        subtitle="Enter the 6-character code shared by your room host."
+        onBack={onBack}
+      />
+
+      <form onSubmit={(e) => void submit(e)} className="space-y-4">
+        <input
+          required
+          maxLength={6}
+          value={code}
+          onChange={(e) => setCode(e.target.value.toUpperCase())}
+          placeholder="ABC123"
+          className="glass-input w-full rounded-2xl px-4 py-4 text-center font-mono text-3xl font-black tracking-[0.35em] text-cyan-200 uppercase"
+        />
+
+        {error && (
+          <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+            {error}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={busy || code.trim().length < 6}
+          className="w-full rounded-2xl bg-gradient-to-r from-cyan-400 to-sky-500 py-3.5 text-sm font-black text-slate-950 shadow-lg shadow-cyan-500/20 hover:brightness-110 disabled:opacity-50"
+        >
+          {busy ? 'Joining...' : 'Join Lobby'}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+export function JoinPrivateRoomScreen() {
+  const { setScreen } = useGame();
+  return (
     <ArcadeBackdrop>
       <div className="flex min-h-screen items-center justify-center p-4">
-        <div className="arcade-card w-full max-w-md rounded-3xl p-6 sm:p-8">
-          <PageBackHeader
-            title="Join Private Room"
-            subtitle="Enter the 6-character code shared by your room host."
-            onBack={() => setScreen('menu')}
-          />
-
-          <form onSubmit={(e) => void submit(e)} className="space-y-4">
-            <input
-              required
-              maxLength={6}
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="ABC123"
-              className="glass-input w-full rounded-2xl px-4 py-4 text-center font-mono text-3xl font-black tracking-[0.35em] text-cyan-200 uppercase"
-            />
-
-            {error && (
-              <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-                {error}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={busy || code.trim().length < 6}
-              className="w-full rounded-2xl bg-gradient-to-r from-cyan-400 to-sky-500 py-3.5 text-sm font-black text-slate-950 shadow-lg shadow-cyan-500/20 hover:brightness-110 disabled:opacity-50"
-            >
-              {busy ? 'Joining...' : 'Join Lobby'}
-            </button>
-          </form>
-        </div>
+        <JoinRoomPanel onBack={() => setScreen('menu')} />
       </div>
     </ArcadeBackdrop>
   );

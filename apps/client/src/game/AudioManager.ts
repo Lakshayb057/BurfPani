@@ -4,12 +4,14 @@ export interface AudioSettings {
   sfxVolume: number;
   musicVolume: number;
   muted: boolean;
+  controlsOpacity: number;
 }
 
 class AudioManager {
   private ctx: AudioContext | null = null;
   private settings: AudioSettings = this.loadSettings();
   private ambientTimer: number | null = null;
+  private listeners = new Set<(settings: AudioSettings) => void>();
 
   private loadSettings(): AudioSettings {
     try {
@@ -20,12 +22,23 @@ class AudioManager {
           sfxVolume: typeof parsed.sfxVolume === 'number' ? parsed.sfxVolume : 0.7,
           musicVolume: typeof parsed.musicVolume === 'number' ? parsed.musicVolume : 0.35,
           muted: Boolean(parsed.muted),
+          controlsOpacity:
+            typeof parsed.controlsOpacity === 'number'
+              ? Math.min(1, Math.max(0.2, parsed.controlsOpacity))
+              : 0.7,
         };
       }
     } catch {
       // Ignore storage failures
     }
-    return { sfxVolume: 0.7, musicVolume: 0.35, muted: false };
+    return { sfxVolume: 0.7, musicVolume: 0.35, muted: false, controlsOpacity: 0.7 };
+  }
+
+  subscribe(listener: (settings: AudioSettings) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   getSettings(): AudioSettings {
@@ -38,7 +51,11 @@ class AudioManager {
       ...patch,
     };
     localStorage.setItem(AUDIO_SETTINGS_KEY, JSON.stringify(this.settings));
-    return this.getSettings();
+    const snapshot = this.getSettings();
+    for (const listener of this.listeners) {
+      listener(snapshot);
+    }
+    return snapshot;
   }
 
   private ensureCtx(): AudioContext | null {
