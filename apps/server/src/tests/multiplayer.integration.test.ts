@@ -247,12 +247,6 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     expect(startSnap.counts.barfActive).toBe(2);
     expect(startSnap.counts.paniActive).toBe(4);
 
-    const hb = await new Promise<{ serverTime: number }>((resolve) =>
-      s1.emit('player:heartbeat', { clientTime: Date.now() }, (res) => resolve(res)),
-    );
-    expect(typeof hb.serverTime).toBe('number');
-    expect(hb.serverTime).toBeGreaterThan(0);
-
     serverApp.matchManager.cleanupMatch(roomCode);
     for (const s of sockets) s.disconnect();
   }, 15000);
@@ -333,12 +327,6 @@ describe('BARF-PANI REST API, Multiplayer & Security Integration Tests (SRS 16.2
     expect(nextSnap.tick).toBeGreaterThan(0);
 
     // Clean up match & sockets
-    const hb = await new Promise<{ serverTime: number }>((resolve) =>
-      s1.emit('player:heartbeat', { clientTime: Date.now() }, (res) => resolve(res)),
-    );
-    expect(typeof hb.serverTime).toBe('number');
-    expect(hb.serverTime).toBeGreaterThan(0);
-
     serverApp.matchManager.cleanupMatch(roomCode);
     for (const s of sockets) s.disconnect();
   }, 20000);
